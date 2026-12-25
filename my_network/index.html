@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Network</title>
+<style>
+  :root { color-scheme:dark; --bg:#121212; --card:#1e1e1e; --soft:#141414; --text:#f4f4f5; --muted:#a3a3ad; --line:#34343a; --accent:#c4a1ff; --on-accent:#1b1229; --good:#a5f2c5; --warn:#ffe08a; --bad:#ff9ba8; --off:#5b5668; --down:#338ced; --up:#e76624; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui,"Segoe UI",sans-serif; }
+  main { min-height:100vh; padding:18px 22px 22px; display:grid; gap:16px; grid-template-columns:repeat(2,minmax(0,1fr)); align-content:start; min-width:0; }
+  h1 { font-size:1.4rem; line-height:1.2; margin:0; } h2 { font-size:1.12rem; margin:0; } h3 { font-size:.95rem; margin:0 0 4px; } p { margin:0; }
+  .muted { color:var(--muted); font-size:.85rem; } .bad { color:var(--bad); } .good { color:var(--good); } .warn { color:var(--warn); }
+  .icon { width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  .with { display:inline-flex; align-items:center; gap:8px; }
+  .dot { width:9px; height:9px; border-radius:50%; background:currentColor; flex:none; }
+  .app { display:grid; grid-template-columns:214px minmax(0,1fr); }
+  .side { position:sticky; top:0; height:100vh; padding:20px 14px; border-right:1px solid var(--line); display:flex; flex-direction:column; gap:4px; overflow:auto; }
+  .brand { display:flex; align-items:center; gap:10px; font-size:1.15rem; font-weight:650; padding:0 12px 18px; } .brand .icon { color:var(--accent); width:26px; height:26px; }
+  .side button { display:flex; align-items:center; gap:14px; width:100%; padding:10px 12px; border:1px solid transparent; border-radius:10px; color:var(--muted); text-align:left; }
+  .side button:hover { color:var(--text); } .side button[aria-current=page] { background:#2d2d30; border-color:#4a4a50; color:var(--text); }
+  .ports { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px 8px; text-align:center; }
+  .ports .icon { width:36px; height:36px; stroke-width:1.1; color:var(--off); } .ports .lit .icon { color:var(--good); }
+  .ports b { display:block; font-size:.88rem; font-weight:600; } .ports span { font-size:.8rem; color:var(--muted); }
+  .health { display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:12px; text-align:center; }
+  .gauge { display:block; width:100%; max-width:130px; margin:6px auto 0; } .gauge text { font-size:21px; font-weight:700; text-anchor:middle; }
+  .big { font-size:1.3rem; font-weight:700; color:var(--accent); font-variant-numeric:tabular-nums; margin-top:26px; overflow-wrap:anywhere; }
+  .pills { display:inline-flex; background:var(--soft); border:1px solid var(--line); border-radius:99px; padding:4px; } .pills button { border:0; border-radius:99px; color:var(--muted); padding:4px 11px; } .pills button[aria-pressed=true] { background:var(--accent); color:var(--on-accent); font-weight:650; }
+  header, .wide { grid-column:1/-1; }
+  header { display:flex; flex-wrap:wrap; align-items:center; gap:10px 28px; }
+  header #updated { margin-left:auto; }
+  .stat { display:flex; align-items:center; gap:9px; color:var(--muted); }
+  .stat b { color:var(--text); font-size:1.05rem; font-variant-numeric:tabular-nums; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; min-width:0; }
+  .top { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px 12px; margin-bottom:12px; }
+  .who { display:flex; align-items:center; gap:12px; min-width:0; }
+  .badge { display:grid; place-items:center; width:42px; height:42px; border-radius:11px; background:var(--soft); color:var(--accent); flex:none; }
+  .badge .icon { width:24px; height:24px; }
+  .state { font-size:.85rem; font-weight:600; }
+  .facts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:0 0 12px; }
+  dt { color:var(--muted); font-size:.82rem; } dd { margin:0; font-weight:650; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+  .now { display:flex; flex-wrap:wrap; gap:4px 28px; align-items:baseline; }
+  .now b { font-size:1.35rem; margin-left:8px; font-variant-numeric:tabular-nums; }
+  .key { display:inline-block; width:14px; height:3px; border-radius:2px; vertical-align:middle; margin-right:7px; }
+  .plot { position:relative; height:150px; margin-top:6px; }
+  .plot svg { display:block; width:100%; height:100%; }
+  .plot text { fill:var(--muted); font-size:11.5px; font-variant-numeric:tabular-nums; }
+  .plot .empty { position:absolute; inset:0; display:grid; place-items:center; }
+  .tip { position:absolute; top:2px; pointer-events:none; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:6px 10px; font-size:.82rem; white-space:nowrap; }
+  .scroll { overflow:auto; }
+  table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+  th,td { text-align:left; padding:8px 14px 8px 0; border-bottom:1px solid var(--line); white-space:nowrap; }
+  tr:last-child td { border-bottom:0; }
+  th { position:sticky; top:0; background:var(--card); color:var(--muted); font-size:.82rem; font-weight:500; z-index:1; }
+  th button { border:0; padding:0; border-radius:3px; color:inherit; background:none; } th button[aria-pressed=true] { color:var(--text); font-weight:650; }
+  td .icon { color:var(--accent); }
+  .link { border:0; padding:2px 0; font-weight:600; border-radius:4px; } .link:hover { text-decoration:underline; }
+  .bars { width:20px; height:16px; flex:none; } .bars rect { fill:var(--line); } .bars .on { fill:currentColor; }
+  /* Two lights per device, like a LAN port: blue is download, orange is upload. Kept under 3 flashes a second. */
+  .leds { display:inline-flex; gap:3px; flex:none; }
+  .led { width:11px; height:8px; border-radius:2px; background:var(--c); opacity:.28; }
+  .led.off { background:var(--line); opacity:1; }
+  .led.slow, .led.mid, .led.fast { opacity:1; box-shadow:0 0 6px var(--c); }
+  /* Uneven flashes, like real network lights. Never more than 3 in a second. */
+  .led.slow { animation:l1 2.4s steps(1) infinite; } .led.mid { animation:l2 1.6s steps(1) infinite; } .led.fast { animation:l3 1.2s steps(1) infinite; }
+  @keyframes l1 { 0%,22%,38%,100% { opacity:.18; box-shadow:none; } 10%,30% { opacity:1; box-shadow:0 0 6px var(--c); } }
+  @keyframes l2 { 0%,18%,34%,70%,100% { opacity:.18; box-shadow:none; } 8%,26%,52% { opacity:1; box-shadow:0 0 7px var(--c); } }
+  @keyframes l3 { 0%,28%,62%,100% { opacity:1; box-shadow:0 0 9px var(--c); } 16%,48%,84% { opacity:.18; box-shadow:none; } }
+  /* Network center: one rack unit per router, one port per device */
+  .rack { background:#0b0b0d; border:1px solid #2a2a2f; border-radius:10px; padding:10px 26px; position:relative; display:grid; gap:10px; }
+  .rack::before, .rack::after { content:""; position:absolute; top:10px; bottom:10px; width:8px; background:radial-gradient(circle at 50% 50%,#3a3a41 0 3px,transparent 3.5px) 0 0/8px 26px; } .rack::before { left:9px; } .rack::after { right:9px; }
+  .unit { background:linear-gradient(#26262b,#1a1a1e); border:1px solid #3a3a41; border-radius:6px; padding:12px 14px; display:grid; grid-template-columns:212px minmax(0,1fr); gap:14px 18px; }
+  .face { display:flex; flex-direction:column; gap:8px; min-width:0; } .face b { font-size:1rem; overflow-wrap:anywhere; }
+  .lcd { background:#07090c; border:1px solid #33333a; border-radius:5px; padding:6px 10px; font:600 .86rem/1.5 ui-monospace,Consolas,monospace; font-variant-numeric:tabular-nums; } .lcd span { display:block; } .lcd i { font-style:normal; }
+  .lamps { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:.72rem; color:var(--muted); } .lamps span { display:inline-flex; align-items:center; gap:6px; } .lamps i { width:8px; height:8px; border-radius:50%; background:var(--off); } .lamps .on i { background:#4be08d; box-shadow:0 0 7px #4be08d; } .lamps .wrong i { background:var(--bad); box-shadow:0 0 7px var(--bad); }
+  .sockets { display:grid; grid-template-columns:repeat(auto-fill,minmax(112px,1fr)); gap:8px; align-content:start; }
+  .port { display:block; width:100%; text-align:center; background:#121215; border:1px solid #333339; border-radius:7px; padding:7px 6px 6px; white-space:normal; min-width:0; }
+  .port:hover { border-color:var(--accent); } .port .leds { display:flex; justify-content:space-between; padding:0 2px; } .port .led { width:22px; height:7px; }
+  .port .jack { display:grid; place-items:center; height:38px; margin:5px auto 6px; width:52px; background:#050506; border:1px solid #3d3d45; border-radius:4px 4px 7px 7px; color:var(--accent); } .port .jack .icon { width:22px; height:22px; }
+  .port.live .jack { border-color:var(--glow); box-shadow:0 0 10px -1px var(--glow); }
+  .port b, .port span.s { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.3; } .port b { font-size:.8rem; font-weight:600; } .port span.s { font-size:.72rem; color:var(--muted); font-variant-numeric:tabular-nums; }
+  .port.dark { opacity:.5; } .port.dark .jack { color:var(--off); }
+  #rackCard:fullscreen { overflow:auto; border:0; border-radius:0; background:var(--bg); padding:20px; }
+  .hist { display:flex; align-items:flex-end; gap:3px; height:84px; } .hist div { flex:1; min-width:0; background:var(--down); border-radius:3px 3px 0 0; min-height:2px; } .hist .none { background:var(--line); }
+  .strip { width:100%; height:18px; display:block; background:var(--soft); border-radius:4px; }
+  .toggle { width:46px; height:26px; border-radius:99px; padding:0; position:relative; background:#3a3a41; border:1px solid #55555e; flex:none; } .toggle::after { content:""; position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:#d5d5db; transition:left .15s; } .toggle[aria-checked=true] { background:var(--accent); border-color:var(--accent); } .toggle[aria-checked=true]::after { left:23px; background:var(--on-accent); }
+  .days { display:flex; flex-wrap:wrap; gap:6px; } .days label { margin:0; } .days input { position:absolute; opacity:0; } .days span { display:block; padding:5px 11px; border:1px solid var(--line); border-radius:99px; cursor:pointer; color:var(--muted); } .days input:checked + span { background:var(--accent); border-color:var(--accent); color:var(--on-accent); font-weight:600; } .days input:focus-visible + span { outline:2px solid var(--accent); outline-offset:2px; }
+  #controls h3 { margin:16px 0 2px; }
+  .share { display:block; height:4px; border-radius:2px; background:var(--down); margin-top:3px; min-width:2px; }
+  tr.gone td, tr.gone .link { color:var(--muted); } tr.gone .icon { color:var(--muted); }
+  .tag { font-size:.75rem; font-weight:650; padding:1px 7px; border-radius:99px; border:1px solid currentColor; }
+  .nets { list-style:none; margin:0; padding:0; } .nets li { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:10px 0; border-bottom:1px solid var(--line); } .nets li:last-child { border:0; }
+  .nets .icon { color:var(--accent); } .nets li > div { min-width:0; flex:1 1 180px; } .nets b { overflow-wrap:anywhere; }
+  label { display:block; font-size:.9rem; margin-bottom:4px; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  input, select { min-width:0; padding:7px 10px; font:inherit; color:inherit; background:var(--soft); border:1px solid var(--line); border-radius:9px; }
+  .two { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)); gap:10px 14px; margin-bottom:12px; } .two :is(input:not([type=checkbox]),select) { width:100%; }
+  .keep { display:flex; align-items:center; gap:8px; margin:0 0 8px; }
+  button { font:inherit; padding:6px 12px; border-radius:9px; border:1px solid var(--line); background:none; color:inherit; cursor:pointer; white-space:nowrap; }
+  button.main { background:var(--accent); border-color:var(--accent); color:var(--on-accent); font-weight:600; }
+  button.risk { color:var(--bad); border-color:currentColor; }
+  button:disabled { opacity:.55; cursor:default; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  dialog { width:min(980px,calc(100vw - 24px)); max-height:86vh; overflow:auto; color:var(--text); background:var(--card); border:1px solid var(--line); border-radius:14px; padding:20px; }
+  dialog.small { width:min(560px,calc(100vw - 24px)); }
+  dialog::backdrop { background:rgb(0 0 0 / .6); }
+  .groups { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),1fr)); gap:20px 28px; margin-bottom:20px; }
+  .groups dl { display:grid; grid-template-columns:auto 1fr; gap:3px 14px; margin:0; } .groups dt, .groups dd { font-size:.88rem; font-weight:400; } .groups dd { text-align:right; }
+  .short { max-height:240px; overflow:auto; }
+  .note { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#2d2d30; border:1px solid #4a4a50; border-radius:10px; padding:10px 16px; max-width:calc(100vw - 24px); z-index:9; }
+  /* Data flow */
+  .mapbox { overflow-x:auto; } #map { position:relative; } #map > svg { position:absolute; inset:0; pointer-events:none; }
+  .node { position:absolute; display:flex; align-items:center; gap:9px; text-align:left; background:var(--soft); border:1px solid var(--line); border-radius:11px; padding:5px 10px; white-space:normal; }
+  button.node:hover { border-color:var(--accent); }
+  .node .icon { color:var(--accent); } .node.dead { opacity:.6; }
+  .node .t { min-width:0; flex:1; } .node b, .node .s { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.25; } .node b { font-size:.88rem; font-weight:600; } .node .s { font-size:.76rem; color:var(--muted); font-variant-numeric:tabular-nums; }
+  .node .rank { font-size:.8rem; font-weight:700; color:var(--accent); min-width:25px; }
+  .wire { fill:none; stroke:var(--line); } .flow { fill:none; stroke-linecap:round; stroke-dasharray:4 12; }
+  .flow.in { stroke:var(--down); animation:flow var(--s) linear infinite; } .flow.out { stroke:var(--up); animation:flow var(--s) linear infinite reverse; }
+  @keyframes flow { from { stroke-dashoffset:16; } to { stroke-dashoffset:0; } }
+  /* Speed test */
+  .meter { text-align:center; } .meter .v { font-size:3rem; font-weight:700; line-height:1.1; font-variant-numeric:tabular-nums; } .meter .barbox { height:8px; border-radius:4px; background:var(--line); overflow:hidden; margin:14px auto; max-width:420px; } .meter .barbox i { display:block; height:100%; border-radius:4px; }
+  .tiles { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin:16px 0; text-align:center; } .tiles b { display:block; font-size:1.2rem; font-variant-numeric:tabular-nums; }
+  @media (prefers-reduced-motion:reduce) { .led, .flow { animation:none !important; } }
+  @media (max-width:1000px) {
+    main { grid-template-columns:minmax(0,1fr); padding:14px 12px 28px; }
+    .app { grid-template-columns:minmax(0,1fr); } .side { position:static; height:auto; flex-direction:row; border-right:0; border-bottom:1px solid var(--line); padding:8px 10px; }
+    .side .brand { display:none; } .side button { width:auto; padding:8px 11px; gap:8px; flex:none; }
+    header #updated { margin-left:0; }
+  }
+  @media (max-width:760px) { .unit { grid-template-columns:minmax(0,1fr); } .rack { padding:8px; } .rack::before, .rack::after { display:none; } .sockets { grid-template-columns:repeat(auto-fill,minmax(98px,1fr)); } }
+  @media (max-width:560px) { .facts, .tiles { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+</style>
+</head>
+<body><div class="app"><nav class="side" id="side" aria-label="Pages"><div class="brand" id="brand"></div></nav><main>
+  <header>
+    <h1 id="title">Dashboard</h1>
+    <div class="stat" id="sNet"></div><div class="stat" id="sOn"></div><div class="stat" id="sOff"></div><div class="stat" id="sWired"></div><div class="stat" id="sWifi"></div>
+    <p class="muted" id="updated" role="status">Loading…</p>
+  </header>
+  <section class="card wide" data-page="home rack" id="rackCard">
+    <div class="top"><div><h2>Network center</h2><p class="muted">Each port is one device and keeps its place. <span class="row" style="display:inline-flex;gap:4px 12px"><span><i class="key" style="background:var(--down)"></i>Download</span><span><i class="key" style="background:var(--up)"></i>Upload</span><span>Faster blinking: more data</span><span>Dark: offline</span></span></p></div><div class="row"><button type="button" id="addHere">Add router</button><button type="button" id="full">Full screen</button></div></div>
+    <div class="rack" id="rack"></div>
+  </section>
+  <section class="card" data-page="home"><div class="top"><h2>Connections</h2></div><div class="ports" id="ports"></div></section>
+  <section class="card" data-page="home"><div class="top"><h2>Router health</h2></div><div class="health" id="health"></div></section>
+  <div id="cards" data-page="home" style="display:contents"></div>
+  <section class="card wide" data-page="flow">
+    <div class="top"><div><h2>Data flow</h2><p class="muted">Devices are ranked by download today, most first. Faster, thicker lines mean more data right now.</p></div>
+      <p class="row muted"><span><i class="key" style="background:var(--down)"></i>Download</span><span><i class="key" style="background:var(--up)"></i>Upload</span></p></div>
+    <div class="mapbox"><div id="map"></div></div>
+  </section>
+  <section class="card wide" data-page="flow"><div class="top"><div><h2>Switches and extenders</h2><p class="muted">Add equipment the routers can’t see. Then open a device and choose it under "Connected through".</p></div></div>
+    <form id="extra" class="row"><input id="xName" maxlength="40" required placeholder="Living room switch" aria-label="Name"><select id="xType" aria-label="Type"><option value="switch">Switch</option><option value="extender">Wi-Fi extender</option></select><select id="xVia" aria-label="Connected to"></select><button class="main">Add</button></form><ul class="nets" id="extras"></ul></section>
+  <section class="card wide" data-page="devices"><div class="top"><div><h2>Groups</h2><p class="muted" id="gNote"></p></div></div><ul class="nets" id="groups"></ul></section>
+  <section class="card wide" data-page="home devices">
+    <div class="top"><div><h2 id="devTitle">Devices</h2><p class="muted">Blue light: download. Orange light: upload. Faster blinking means more data. Click a name for its settings.</p></div><div class="row">
+      <select id="status" aria-label="Connected or offline"><option value="">Connected and offline</option><option value="on">Connected only</option><option value="off">Offline only</option><option value="new">New devices</option></select>
+      <input id="find" type="search" placeholder="Find a name or address" aria-label="Find a device">
+      <select id="kind" aria-label="Connection type"><option value="">Wired and Wi-Fi</option><option value="wired">Wired only</option><option value="wifi">Wi-Fi only</option></select>
+      <select id="only" aria-label="Show devices from"></select></div></div>
+    <div class="scroll"><table><thead><tr id="heads"></tr></thead><tbody id="devices"></tbody></table></div>
+  </section>
+  <section class="card wide" data-page="wifi"><div class="top"><h2>Wi-Fi networks</h2><div class="pills" id="bands"></div></div><p class="muted" id="wifiNote"></p><ul class="nets" id="wifi"></ul></section>
+  <section class="card wide" data-page="wifi"><div class="top"><div><h2>Weak signal</h2><p class="muted">Devices below -70 dBm right now. Moving them or the router closer can help.</p></div></div><ul class="nets" id="weak"></ul></section>
+  <section class="card" data-page="stats"><div class="top"><h2 id="repTitle">Top devices</h2><div class="pills" id="periods"></div></div><p class="muted" id="repNote"></p><div class="scroll"><table><thead><tr><th>Rank</th><th>Device</th><th>Downloaded</th><th>Uploaded</th></tr></thead><tbody id="repDev"></tbody></table></div></section>
+  <section class="card" data-page="stats"><div class="top"><h2>Router totals</h2></div><div class="scroll"><table><thead><tr><th>Router</th><th>Downloaded</th><th>Uploaded</th></tr></thead><tbody id="repRouter"></tbody></table></div><div class="top" style="margin:20px 0 8px"><h2>By day</h2><select id="dayOf" aria-label="Router"></select></div><div class="scroll"><table><thead><tr><th>Day</th><th>Downloaded</th><th>Uploaded</th></tr></thead><tbody id="repDay"></tbody></table></div></section>
+  <section class="card" data-page="speed"><div class="top"><h2>Speed test</h2></div>
+    <div class="meter"><p class="muted" id="tWhat">Ready</p><div class="v" id="tNow">–</div><div class="barbox"><i id="tBar" style="width:0"></i></div><button class="main" id="tGo" type="button">Start speed test</button></div>
+    <div class="tiles" id="tTiles"></div><p class="muted" id="tNote"></p></section>
+  <section class="card" data-page="speed"><div class="top"><h2>Internet quality</h2><span id="qState"></span></div><div class="tiles" id="qTiles" style="margin-top:0"></div><h3>Response time, last 2 hours</h3><div class="plot" id="qPlot" role="img" aria-label="Response time over the last 2 hours"></div><h3 style="margin-top:16px">Times the internet was down</h3><div class="short"><table><tbody id="qOut"></tbody></table></div></section>
+  <section class="card wide" data-page="speed" id="linkCard"><div class="top"><div><h2>Wi-Fi link that brings in your internet</h2><p class="muted" id="linkNote"></p></div><select id="linkOf" aria-label="Router" hidden></select></div><div class="tiles" id="linkTiles" style="margin-top:0"></div><h3>Signal, last 24 hours</h3><div class="plot" id="linkPlot" role="img" aria-label="Signal over the last 24 hours"></div></section>
+  <section class="card wide" data-page="speed"><div class="top"><h2>Earlier tests</h2><form id="auto" class="row"><label class="keep" style="margin:0"><input type="checkbox" id="aOn"> Test every night at</label><input type="time" id="aTime" aria-label="Time of the nightly test" required><button>Save</button></form></div><p class="row muted"><span><i class="key" style="background:var(--down)"></i>Download</span><span><i class="key" style="background:var(--up)"></i>Upload</span></p><div class="plot" id="tPlot" role="img" aria-label="Speed test results over time, also listed below"></div><div class="scroll"><table><thead><tr><th>Time</th><th>Download</th><th>Upload</th><th>Response time</th><th>Variation</th></tr></thead><tbody id="tList"></tbody></table></div></section>
+  <div id="controls" data-page="control" style="display:contents"></div>
+  <section class="card wide" data-page="rules"><div class="top"><div><h2>Add an automation</h2><p class="muted" id="rNote"></p></div></div>
+    <form id="rule"><div class="two"><div><label for="rWhat">Do this</label><select id="rWhat"></select></div><div><label for="rTime">At</label><input type="time" id="rTime" value="04:00" required></div></div><div class="days" id="rDays" role="group" aria-label="Days" style="margin-bottom:14px"></div><button class="main">Add automation</button></form></section>
+  <section class="card wide" data-page="rules"><div class="top"><h2>Your automations</h2></div><ul class="nets" id="ruleList"></ul></section>
+  <section class="card wide" data-page="alerts"><div class="top"><div><h2>Alerts</h2><p class="muted" id="evNote"></p></div><label class="keep" style="margin:0"><input type="checkbox" id="week"> Weekly report on Monday at 9:00</label></div><ul class="nets" id="events"></ul></section>
+  <section class="card" data-page="routers"><div class="top"><h2>Your routers</h2></div><ul class="nets" id="list"></ul></section>
+  <section class="card" data-page="routers"><div class="top"><h2>Add a router</h2></div>
+    <form id="add"><div class="two"><div><label for="aKind">Type</label><select id="aKind"><option value="cudy">Cudy (original firmware)</option><option value="openwrt">OpenWrt</option></select></div><div><label for="aName">Name</label><input id="aName" maxlength="40" placeholder="Upstairs router"></div><div><label for="aAddr">Address</label><input id="aAddr" required placeholder="192.168.1.1" inputmode="decimal"></div></div><button class="main">Add router</button></form><p class="muted" style="margin-top:12px">After adding it, enter its login on the Dashboard. You can add up to 12 routers.</p></section>
+  <section class="card wide" data-page="routers"><div class="top"><h2>Backup</h2></div><p class="muted" style="margin-bottom:12px">Saves your routers, device names, settings and history to a file. Passwords are never included.</p><div class="row"><button type="button" id="bSave">Save backup</button><button type="button" id="bLoad">Restore backup</button><input type="file" id="bFile" accept=".json,application/json" hidden></div></section>
+</main></div>
+<div class="note" id="note" role="status" hidden></div>
+<template id="card">
+  <section class="card">
+    <div class="top">
+      <div class="who"><span class="badge"></span><div><h2></h2><p class="muted sub"></p></div></div>
+      <div class="row"><span class="with state"></span><button type="button" class="more" hidden>Details</button><button type="button" class="boot" hidden>Restart</button><button type="button" class="edit" hidden aria-expanded="false">Login</button><button type="button" class="logout" hidden>Log out</button></div>
+    </div>
+    <p class="bad msg" role="status"></p>
+    <form hidden>
+      <div class="two"><div><label class="ul">Username</label><input class="user" autocomplete="username" required></div><div><label class="pl">Password</label><input class="pass" type="password" autocomplete="current-password"></div></div>
+      <label class="keep"><input type="checkbox" class="save"> Save this login on this laptop (encrypted by Windows)</label>
+      <p class="muted savedNote"></p>
+      <div class="row" style="margin:8px 0 12px"><button class="go main">Log in</button><button type="button" class="useSaved">Use saved login</button><button type="button" class="forget">Clear saved login</button></div>
+    </form>
+    <div class="live" hidden>
+      <dl class="facts"></dl>
+      <div class="now"><span><i class="key" style="background:var(--down)"></i><span class="muted">Download</span><b class="dv">–</b></span><span><i class="key" style="background:var(--up)"></i><span class="muted">Upload</span><b class="uv">–</b></span></div>
+      <div class="plot" tabindex="0" role="img"></div>
+    </div>
+  </section>
+</template>
+<dialog id="dialog" aria-labelledby="dTitle">
+  <div class="top"><h2 id="dTitle"></h2><button type="button" id="close">Close</button></div>
+  <div class="groups" id="dBody"></div>
+  <h3>Speed readings, last 10 minutes</h3>
+  <div class="short"><table><thead><tr><th>Time</th><th>Download</th><th>Upload</th></tr></thead><tbody id="history"></tbody></table></div>
+</dialog>
+<dialog id="dev" class="small" aria-labelledby="vTitle"><form id="devForm">
+  <div class="top"><h2 id="vTitle"></h2><button type="button" id="vClose">Close</button></div>
+  <dl class="facts" id="vFacts"></dl>
+  <div class="two"><div><label for="vName">Your name for it</label><input id="vName" maxlength="40"></div><div><label for="vType">Picture</label><select id="vType"></select></div><div><label for="vLimit">Alert me above this much data a day (GB, 0 = off)</label><input id="vLimit" type="number" min="0" max="100000" step="0.5"></div><div><label for="vGroup">Group</label><input id="vGroup" maxlength="40" list="gList" placeholder="Kids, Cameras, Guests…"><datalist id="gList"></datalist></div><div><label for="vVia">Connected through</label><select id="vVia"></select></div></div>
+  <label class="keep"><input type="checkbox" id="vTrust"> I know this device</label>
+  <label class="keep"><input type="checkbox" id="vWatch"> Alert me when it goes offline</label>
+  <div id="vHa"><label class="keep"><input type="checkbox" id="vSched"> Pause its internet every night</label><div class="two" id="vTimes"><div><label for="vFrom">From</label><input id="vFrom" type="time"></div><div><label for="vTo">Until</label><input id="vTo" type="time"></div></div></div>
+  <p class="muted" id="vNote" style="margin-bottom:12px"></p>
+  <div class="row" style="margin-bottom:18px"><button class="main">Save</button><button type="button" id="vPause"></button></div>
+  <h3>Downloaded, last 14 days</h3><div class="hist" id="vDays"></div><p class="row muted" style="justify-content:space-between"><span id="vFirst"></span><span>Today</span></p>
+  <h3 style="margin-top:14px">Online, last 24 hours</h3><div id="vOn"></div><p class="muted" id="vOnNote"></p>
+</form></dialog>
+<dialog id="ask" class="small" aria-labelledby="kTitle"><h2 id="kTitle" style="margin-bottom:8px"></h2><p id="kText"></p><div id="kPick" style="margin-top:12px"><label for="kTime">For how long?</label><select id="kTime"><option value="30">30 minutes</option><option value="60" selected>1 hour</option><option value="120">2 hours</option><option value="480">8 hours</option><option value="0">Until I turn it on</option></select></div><div class="row" style="margin-top:18px"><button type="button" class="main" id="kYes"></button><button type="button" id="kNo">Cancel</button></div></dialog>
+<script>
+const ICONS = {
+  router: 'M4 13h16a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1zM7 13V5M17 13V5M7 16h.01M11 16h.01',
+  extender: 'M9 11h6a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1zM12 15.5h.01M9.5 8a3.5 3.5 0 0 1 5 0M6.8 5.2a7.4 7.4 0 0 1 10.4 0',
+  globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 2.6 3.8 5.6 3.8 9s-.8 6.4-3.8 9c-3-2.6-3.8-5.6-3.8-9S9 5.6 12 3z',
+  wifi: 'M2.5 9a14 14 0 0 1 19 0M5.7 12.6a9 9 0 0 1 12.6 0M8.9 16a4.5 4.5 0 0 1 6.2 0M12 19.5h.01',
+  wired: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM7.5 16.5v-6h2.5V8h4v2.5h2.5v6zM10.5 16.5V14M13.5 16.5V14',
+  unknown: 'M5 5h14v10H5zM9 19h6M12 15v4', home: 'M4 4h7v7H4zM13 4h7v4h-7zM13 11h7v9h-7zM4 14h7v6H4z', devices: 'M3 5h13v9H3zM6 18h7M18 9h3v10h-5v-3',
+  stats: 'M4 20v-7h4v7zM10 20V4h4v16zM16 20V9h4v11z', vpn: 'M12 3l8 3v6c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V6zM9 12l2 2 4-4',
+  flow: 'M3 9.5h5v5H3zM16 3h5v5h-5zM16 16h5v5h-5zM8 12h4M12 5.5v13M12 5.5h4M12 18.5h4', speed: 'M4 18a9 9 0 1 1 16 0M12 14l4-5M12 14h.01', bell: 'M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21h4',
+  switch: 'M3 8h18v8H3zM6 12h.01M9 12h.01M12 12h.01M15 12h3', control: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3.5 2', rack: 'M4 3h16v5H4zM4 9.5h16v5H4zM4 16h16v5H4zM7 5.5h.01M7 12h.01M7 18.5h.01M11 5.5h6M11 12h6M11 18.5h6',
+  phone: 'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2', tablet: 'M5 4h14v16H5zM11 17h2', laptop: 'M5 5h14v10H5zM2 19h20', computer: 'M4 4h16v11H4zM9 20h6M12 15v5',
+  tv: 'M3 5h18v12H3zM8 21h8', camera: 'M4 7h11v10H4zM15 11l5-3v8l-5-3zM8.5 12h.01', speaker: 'M7 3h10v18H7zM12 7h.01M12 17a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', printer: 'M7 8V3h10v5M5 8h14v8H5zM8 13h8v8H8z',
+  game: 'M7 8h10a4 4 0 0 1 4 4v3a3 3 0 0 1-5.5 1.5h-7A3 3 0 0 1 3 15v-3a4 4 0 0 1 4-4zM8 11v3M6.5 12.5h3M16 12h.01', smart: 'M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3', server: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01', watch: 'M8 7h8v10H8zM9.5 7l.5-4h4l.5 4M9.5 17l.5 4h4l.5-4'
+};
+const TYPES = { '': 'Choose by itself', phone: 'Phone', tablet: 'Tablet', laptop: 'Laptop', computer: 'Computer', tv: 'TV', camera: 'Camera', speaker: 'Speaker', printer: 'Printer', game: 'Games console', smart: 'Smart home device', server: 'Server', watch: 'Watch', switch: 'Switch', extender: 'Wi-Fi extender', router: 'Router' };
+const GUESS = [['camera', /cam|ezviz|hikvision|dahua|\bcs-/i], ['tablet', /ipad|tablet|\btab\b/i], ['watch', /watch/i], ['phone', /phone|galaxy|pixel|redmi|oppo|vivo|android|\bs2\d\b/i], ['laptop', /laptop|macbook|book|notebook/i], ['tv', /\btv|television|chromecast|roku|fire/i], ['printer', /printer|epson|canon|\bhp/i], ['speaker', /echo|alexa|homepod|sonos|speaker|google-home/i], ['game', /xbox|playstation|\bps\d|nintendo/i], ['server', /homeassistant|proxmox|nas|server/i], ['computer', /desktop|\bpc\b|imac|win/i], ['smart', /esp|tuya|shelly|sonoff|plug|bulb|light|switch|tasmota/i], ['router', /cudy|router|mesh|openwrt/i]];
+const SPAN = 600000, NS = 'http://www.w3.org/2000/svg', $ = id => document.getElementById(id);
+const ui = {}, history = {}, hover = {};
+let timer, version = 0, S = null, state = {}, opened = null, shown = null, sort = { col: 4, dir: -1 }, page = 'home';
+
+// Everything from the routers is written as text, so device names can't run code.
+function el(tag, text = '', ...kids) { const e = document.createElement(tag); e.textContent = text; e.append(...kids.filter(k => k != null)); return e; }
+function cls(e, c) { e.className = c; return e; }
+function btn(text, act, c = '') { const b = cls(el('button', text), c); b.type = 'button'; b.onclick = act; return b; }
+function svg(tag, attrs, text) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text) e.textContent = text; return e; }
+function icon(name) { const s = svg('svg', { class: 'icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' }); s.append(svg('path', { d: ICONS[name] || ICONS.unknown })); return s; }
+function light(good, text) { return cls(el('span', '', cls(el('i'), 'dot'), text), 'with ' + good); }
+function speed(b) { return b == null ? '–' : b >= 1e6 ? (b / 1e6).toFixed(b >= 1e8 ? 0 : 1) + ' Mbps' : (b / 1e3).toFixed(b < 1e4 && b ? 1 : 0) + ' kbps'; }
+function size(b) { const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (b >= 1000 && i < 4) { b /= 1000; i++; } return b.toFixed(i > 1 && b < 100 ? 1 : 0) + ' ' + u[i]; }
+function seen(t) { const d = new Date(t), time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); return d.toDateString() === new Date().toDateString() ? time : d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ' + time; }
+function duration(s) { if (typeof s !== 'number') return s; const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`; }
+const dayName = d => new Date(d + 'T00:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+// Lights are drawn again at every update, so each one joins its pattern at the right moment.
+// The seed gives every device its own rhythm.
+const pace = bits => bits >= 5e6 ? 'fast' : bits >= 2e5 ? 'mid' : bits >= 1500 ? 'slow' : 'idle';
+function leds(down, up, off, seed = '') {
+  let h = 7; for (const c of seed) h = (h * 31 + c.charCodeAt(0)) % 9973;
+  const one = (bits, color, word, shift) => { const k = off ? 'off' : pace(bits || 0), e = cls(el('i'), 'led ' + k), ms = { slow: 2400, mid: 1600, fast: 1200 }[k]; e.style.setProperty('--c', `var(--${color})`); if (ms) e.style.animationDelay = -((Date.now() + h * 7 + shift) % ms) + 'ms'; e.title = off ? 'Offline' : `${word}: ${speed(bits)}`; return e; };
+  return cls(el('span', '', one(down, 'down', 'Download', 0), one(up, 'up', 'Upload', 610)), 'leds');
+}
+// Draws again without losing the keyboard position.
+function redraw(box, kids) { const key = box.contains(document.activeElement) && document.activeElement.dataset.key; box.replaceChildren(...kids); if (key) [...box.querySelectorAll('[data-key]')].find(b => b.dataset.key === key)?.focus({ preventScroll: true }); }
+const pressed = box => box.matches(':active');       // don't redraw under a mouse press, or the click gets lost
+function rows(id, data, cols, empty) {
+  const list = data.map(r => el('tr', '', ...r.map(c => c instanceof Node ? el('td', '', c) : el('td', c === '' || c == null ? '–' : String(c)))));
+  if (!data.length) { const td = el('td', empty); td.colSpan = cols; list.push(el('tr', '', td)); }
+  redraw($(id), list);
+}
+const kindOf = d => /wired|lan\b|ethernet|cable/i.test(d.link) && !/wlan/i.test(d.link) ? 'wired' : /wi-?fi|wireless|wlan|\d\s*g/i.test(d.link) ? 'wifi' : 'unknown';
+const typeOf = d => d.type || GUESS.find(g => g[1].test(d.label))?.[0] || 'unknown';
+const dbm = d => { const m = /-\d+/.exec(d.signal || ''); return m ? +m[0] : null; };
+const R = id => S?.routers.find(r => r.id === id);
+const isOk = id => state[id]?.state === 'ok';
+const lit = w => /^(enabled|on)$/i.test(w || '');
+function signal(d) {
+  const v = dbm(d); if (v == null) return d.signal || '–';
+  const n = v >= -55 ? 4 : v >= -67 ? 3 : v >= -75 ? 2 : 1, s = svg('svg', { class: 'bars', viewBox: '0 0 20 16', 'aria-hidden': 'true' });
+  for (let i = 0; i < 4; i++) s.append(svg('rect', { x: i * 5, y: 12 - i * 4, width: 3.6, height: 4 + i * 4, rx: 1, ...(i < n && { class: 'on' }) }));
+  const word = el('span', `${['Weak', 'Fair', 'Good', 'Strong'][n - 1]} (${v} dBm)`); word.style.color = 'var(--text)';
+  return cls(el('span', '', s, word), 'with ' + (n > 2 ? 'good' : n === 2 ? 'warn' : 'bad'));
+}
+async function post(url, body) {
+  const r = await fetch('api/' + url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await r.json().catch(() => ({ message: 'The program did not answer.' })); if (!r.ok) throw new Error(data.message); return data;
+}
+let noteTimer; function note(text) { $('note').textContent = text; $('note').hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => { $('note').hidden = true; }, 7000); }
+// Runs one change, shows what happened, then reads again.
+async function act(button, body, url = 'control', good = 'Done') {
+  if (button) button.disabled = true; note('Working…');
+  try { const r = await post(url, body); note(r.message || good); await refresh(); return true; } catch (e) { note(e.message); return false; } finally { if (button) button.disabled = false; }
+}
+function ask(title, text, yes, pick) {
+  $('kTitle').textContent = title; $('kText').textContent = text; $('kYes').textContent = yes; $('kPick').hidden = !pick;
+  return new Promise(done => { let v = null; $('kYes').onclick = () => { v = { minutes: +$('kTime').value }; $('ask').close(); }; $('kNo').onclick = () => $('ask').close(); $('ask').onclose = () => done(v); $('ask').showModal(); $('kNo').focus(); });
+}
+
+async function restart(key, b) { const r = R(key), below = S.routers.some(x => x.parent === key); if (await ask(`Restart ${r.name}?`, below ? 'Your whole home loses the internet for a few minutes, because it goes through this router.' : 'Everything connected to it goes offline for a few minutes.', 'Restart')) act(b, { action: 'reboot', router: key }, 'control', 'Restarting. It will be back in a few minutes.'); }
+// ---- controls ----
+function toggle(name, on, change, key) { const b = btn('', () => change(b), 'toggle'); b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', !!on); b.setAttribute('aria-label', name); b.dataset.key = key; return b; }
+const entry = (pic, name, sub, ...more) => el('li', '', icon(pic), el('div', '', el('b', name), sub ? el('br') : null, sub ? cls(el('span', sub), 'muted') : null), ...more);
+let controlKey = '';
+function drawControls() {
+  if (page !== 'control') return; const box = $('controls');
+  const key = JSON.stringify([S.jobs, S.controlError, S.routers.map(r => [r, state[r.id].state, state[r.id].sets, state[r.id].can, state[r.id].message])]); if (key === controlKey && box.childElementCount) return; if (pressed(box) || box.querySelector('select:focus')) return; controlKey = key;
+  redraw(box, S.routers.map(r => {
+    const d = state[r.id], ok = isOk(r.id), list = cls(el('ul'), 'nets'), c = cls(el('section'), 'card'), k = x => r.id + x;
+    const go2 = (body, good) => b => act(b, { router: r.id, ...body }, 'control', good).then(() => { controlKey = ''; drawControls(); });
+    c.append(cls(el('div', '', cls(el('div', '', cls(el('span', '', icon(r.kind === 'cudy' ? 'router' : 'extender')), 'badge'), el('div', '', el('h2', r.name), cls(el('p', (r.kind === 'cudy' ? 'Cudy' : 'OpenWrt') + ' · ' + r.address), 'muted'))), 'who'), ok ? light('good', 'Online') : light('warn', 'Not connected')), 'top'), list);
+    if (ok && r.reboot) { const b = btn('Restart now', () => restart(r.id, b), 'risk'); b.dataset.key = k('boot'); list.append(entry('router', 'Restart router', 'Offline for a few minutes', btn('Set a time', () => { go('rules'); $('rWhat').value = JSON.stringify({ action: 'reboot', router: r.id }); $('rTime').focus(); }), b)); }
+    if (r.kind === 'openwrt') {
+      if (!ok) list.append(cls(el('li', d.message || 'Log in to this router on the Dashboard.'), 'muted'));
+      else {
+        for (const x of d.sets) list.append(entry('wifi', x.band + ' Wi-Fi', x.uplink ? 'Brings in your internet, so it is locked' : x.on ? 'On' : 'Off', x.uplink ? light('good', 'On') : d.can.radio ? toggle(x.band + ' Wi-Fi', x.on, async b => { if (await ask(`Turn ${x.on ? 'off' : 'on'} ${x.band} Wi-Fi on ${r.name}?`, 'The Wi-Fi may stop for a moment. If the internet does not come back, the router puts its old settings back by itself after a minute.', 'Turn ' + (x.on ? 'off' : 'on'))) go2({ action: 'radio', radio: x.id, on: !x.on }, `${x.band} Wi-Fi is ${x.on ? 'off' : 'on'}`)(b); }, k(x.id)) : null));
+        if (d.can.wifi) { const b = btn('Restart Wi-Fi', async () => { if (await ask('Restart Wi-Fi on ' + r.name + '?', 'The internet can stop for about a minute if it comes in over this Wi-Fi.', 'Restart Wi-Fi')) go2({ action: 'restartwifi' }, 'Wi-Fi is restarting')(b); }); b.dataset.key = k('wifi'); list.append(entry('wifi', 'Restart Wi-Fi only', 'Faster than restarting the router. Can help when the internet is slow', b)); }
+      }
+      return c;
+    }
+    if (!S.ha) { list.append(cls(el('li', 'The Cudy’s switches work in the Home Assistant app, through its Cudy integration.'), 'muted')); return c; }
+    for (const [b, st] of Object.entries(r.wifi)) if (st) { const w = { band: b, name: d.wifi?.find(x => x.band === b)?.name || b }, job = S.jobs.find(j => j.router === r.id && j.band === b); list.append(entry('wifi', b + ' Wi-Fi', job ? 'Back on at ' + seen(job.at) : '', toggle(b + ' Wi-Fi', st === 'on', x => flip(x, r, w, st !== 'on'), k(b)))); }
+    // Everything else the Cudy integration offers for this router
+    const items = r.items.filter(x => x.kind === 'button' ? x.state !== 'unavailable' : !['unavailable', 'unknown'].includes(x.state)), careful = x => /wisp|vpn|wi-?fi|network|smart connect|mode|channel|reset|restart|reboot/i.test(x.name), sure = (x, what) => careful(x) ? ask(what, /wisp/i.test(x.name) ? 'WISP changes how the Cudy gets its internet. You can lose the internet until you change it back.' : 'Devices can lose their connection for a moment.', 'Change') : true;
+    for (const x of items.filter(x => x.kind === 'switch')) list.append(entry('control', x.name, '', toggle(x.name, x.state === 'on', async b => { if (await sure(x, `Turn ${x.state === 'on' ? 'off' : 'on'} ${x.name}?`)) go2({ action: 'entity', id: x.id, value: x.state !== 'on' }, x.name + ' is ' + (x.state === 'on' ? 'off' : 'on'))(b); }, k(x.id))));
+    for (const x of items.filter(x => x.kind === 'select')) { const p = el('select'); p.setAttribute('aria-label', x.name); p.dataset.key = k(x.id); for (const v of x.options) { const o = el('option', v); o.value = v; p.append(o); } p.value = x.state; p.onchange = async () => { const v = p.value; p.blur(); if (await sure(x, `Change ${x.name} to ${v}?`)) go2({ action: 'entity', id: x.id, value: v }, x.name + ': ' + v)(p); else p.value = x.state; }; list.append(entry('control', x.name, '', p)); }
+    for (const x of items.filter(x => x.kind === 'button')) { const b = btn('Run', async () => { if (await ask(x.name + '?', 'This runs once on ' + r.name + '.', 'Run')) go2({ action: 'entity', id: x.id }, 'Done')(b); }); b.dataset.key = k(x.id); list.append(entry('control', x.name, '', b)); }
+    if (!Object.keys(r.wifi).length) list.append(cls(el('li', S.controlError || 'No switches found. Check the Cudy integration in Home Assistant, then choose its device on the Routers page.'), 'muted'));
+    return c;
+  }));
+}
+
+// ---- automation ----
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+for (const i of [1, 2, 3, 4, 5, 6, 0]) { const c = el('input'); c.type = 'checkbox'; c.value = i; c.checked = true; $('rDays').append(el('label', '', c, el('span', DAYS[i]))); }
+function jobs() {                                    // [group, text, body]
+  const out = [];
+  for (const r of S.routers) {
+    const d = state[r.id], add = (text, body) => out.push([r.name, text, { ...body, router: r.id }]);
+    if (r.kind === 'openwrt') { add('Restart ' + r.name, { action: 'reboot' }); add('Restart Wi-Fi on ' + r.name, { action: 'restartwifi' }); for (const x of d.sets || []) if (!x.uplink && d.can?.radio) for (const on of [false, true]) add(`Turn ${on ? 'on' : 'off'} ${x.band} Wi-Fi`, { action: 'radio', radio: x.id, on }); }
+    else if (S.ha) { add('Restart ' + r.name, { action: 'reboot' }); for (const b of Object.keys(r.wifi)) for (const on of [false, true]) add(`Turn ${on ? 'on' : 'off'} ${b} Wi-Fi`, { action: 'wifi', band: b, on }); for (const x of r.items.filter(x => x.kind === 'switch')) for (const value of [false, true]) add(`Turn ${value ? 'on' : 'off'} ${x.name}`, { action: 'entity', id: x.id, value, name: x.name }); }
+  }
+  if (S.ha) for (const g of [...new Set(all.map(d => d.group).filter(Boolean))].sort()) { out.push(['Groups', 'Pause internet for ' + g, { action: 'group', group: g, on: true }], ['Groups', 'Give internet back to ' + g, { action: 'group', group: g, on: false }]); }
+  out.push(['Other', 'Run a speed test', { action: 'speedtest' }]); return out;
+}
+// The server adds its own order of fields, so compare without order.
+const same = b => JSON.stringify(Object.entries(b).filter(([k]) => k !== 'name').sort());
+function say(b) { const j = jobs().find(x => same(x[2]) === same(b)); return j ? j[1] + (['Groups', 'Other'].includes(j[0]) || j[1].includes(j[0]) ? '' : ' on ' + j[0]) : b.action === 'entity' ? `Turn ${b.value ? 'on' : 'off'} ${b.name}` : b.action === 'reboot' ? 'Restart ' + (R(b.router)?.name || 'a router') : b.action === 'group' ? (b.on ? 'Pause internet for ' : 'Give internet back to ') + b.group : 'Change Wi-Fi on ' + (R(b.router)?.name || 'a router'); }
+let jobKey = '';
+function drawRules() {
+  if (page !== 'rules') return; const list = jobs(), key = JSON.stringify(list);
+  if (key !== jobKey && document.activeElement !== $('rWhat')) { jobKey = key; const old = $('rWhat').value, groups = new Map(); for (const [g, text, body] of list) { if (!groups.has(g)) { const o = document.createElement('optgroup'); o.label = g; groups.set(g, o); } const o = el('option', text); o.value = JSON.stringify(body); groups.get(g).append(o); } $('rWhat').replaceChildren(...groups.values()); if ([...$('rWhat').options].some(o => o.value === old)) $('rWhat').value = old; }
+  $('rNote').textContent = 'Time in this app: ' + S.zone + '. ' + (S.ha ? 'Runs day and night in Home Assistant.' : 'Runs only while this laptop is on and My Network is logged in. The Home Assistant app can do more.');
+  if (pressed($('ruleList'))) return;
+  const back = x => ['wifi', 'radio', 'group', 'entity'].includes(x.body.action) && (x.body.action === 'group' ? x.body.on : x.body.action === 'entity' ? !x.body.value : !x.body.on) && !S.rules.some(y => y !== x && y.on && same({ ...y.body, on: 0, value: 0 }) === same({ ...x.body, on: 0, value: 0 }) && (y.body.on !== x.body.on || y.body.value !== x.body.value));
+  const rows2 = [...S.rules].sort((a, b) => a.time.localeCompare(b.time)).map(x => { const rm = btn('Remove', () => act(rm, { action: 'remove', id: x.id }, 'rules', 'Removed'), 'risk'); rm.dataset.key = 'd' + x.id; return entry({ reboot: 'router', wifi: 'wifi', radio: 'wifi', restartwifi: 'wifi', speedtest: 'speed', group: 'devices' }[x.body.action] || 'control', say(x.body), `${x.time}, ${x.days.length === 7 ? 'every day' : x.days.map(d => DAYS[d]).join(', ')}`, x.on && back(x) ? cls(el('span', 'Nothing turns this back yet'), 'warn') : null, toggle(say(x.body), x.on, b => act(b, { action: 'switch', id: x.id, on: !x.on }, 'rules', x.on ? 'Off' : 'On'), x.id), rm); });
+  const fixed = []; if (S.auto.on) fixed.push(entry('speed', 'Nightly speed test', S.auto.time + ', every day', btn('Change', () => go('speed')))); if (S.weekly.on) fixed.push(entry('stats', 'Weekly report', '09:00, Mon', btn('Change', () => go('alerts'))));
+  for (const d of all) if (d.sched?.on) fixed.push(entry(typeOf(d), 'Night pause: ' + d.label, `${d.sched.from} to ${d.sched.to}, every day`, btn('Change', () => openDevice(d.mac))));
+  redraw($('ruleList'), rows2.length + fixed.length ? [...rows2, ...fixed] : [cls(el('li', 'No automations yet'), 'muted')]);
+}
+$('rule').onsubmit = e => { e.preventDefault(); if (!$('rWhat').value) return note('Choose what to do.'); act(null, { action: 'add', time: $('rTime').value, days: [...$('rDays').querySelectorAll('input:checked')].map(c => +c.value), body: JSON.parse($('rWhat').value) }, 'rules', 'Automation added'); };
+
+// ---- router cards ----
+function makeCard(key) {
+  const c = $('card').content.firstElementChild.cloneNode(true), q = s => c.querySelector(s); history[key] ??= [];
+  const u = ui[key] = { card: c, name: q('h2'), badge: q('.badge'), sub: q('.sub'), msg: q('.msg'), form: q('form'), user: q('.user'), input: q('.pass'), save: q('.save'), keep: q('.keep'), note: q('.savedNote'), useSaved: q('.useSaved'), forget: q('.forget'), edit: q('.edit'), live: q('.live'), facts: q('.facts'), logout: q('.logout'), more: q('.more'), boot: q('.boot'), state: q('.state'), plot: q('.plot'), dv: q('.dv'), uv: q('.uv') };
+  u.badge.append(icon(R(key).kind === 'cudy' ? 'router' : 'extender'));
+  u.input.id = 'pw-' + key; u.user.id = 'user-' + key; q('.pl').htmlFor = u.input.id; q('.ul').htmlFor = u.user.id; u.user.value = R(key).user;
+  const busy = async (button, word, work) => {
+    const old = button.textContent; button.disabled = true; button.textContent = word; u.msg.textContent = '';
+    try { await work(); } catch (err) { u.problem = err.message; u.msg.textContent = err.message; } finally { button.disabled = false; button.textContent = old; }
+  };
+  const done = async () => { sessionStorage.removeItem('out-' + key); u.problem = ''; u.editing = false; u.input.value = ''; await refresh(); };
+  u.form.onsubmit = e => { e.preventDefault(); busy(q('.go'), 'Logging in…', async () => { await post('login', { router: key, user: u.user.value, password: u.input.value, save: u.save.checked }); await done(); }); };
+  u.useSaved.onclick = () => busy(u.useSaved, 'Logging in…', async () => { await post('login', { router: key, saved: true }); await done(); });
+  u.forget.onclick = () => busy(u.forget, 'Clearing…', async () => { await post('forget', { router: key }); u.save.checked = false; u.problem = ''; await refresh(); });
+  u.edit.onclick = () => { u.editing = !u.editing; show(key); if (u.editing) u.input.focus(); };
+  u.logout.onclick = async () => { sessionStorage.setItem('out-' + key, 1); u.editing = false; try { await post('logout', { router: key }); } catch {} history[key] = []; refresh(); };
+  u.more.onclick = () => { opened = key; drawDetails(); $('dialog').showModal(); };
+  u.boot.onclick = () => restart(key, u.boot);
+  u.plot.onpointermove = e => { hover[key] = u.pointAt?.(e.clientX - u.plot.getBoundingClientRect().left); draw(key); };
+  u.plot.onpointerleave = u.plot.onblur = () => { hover[key] = null; draw(key); };
+  u.plot.onkeydown = e => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key], data = history[key]; if (!step || !data.length) return;
+    e.preventDefault(); const i = data.findIndex(d => d.t === hover[key]);
+    hover[key] = data[i < 0 ? data.length - 1 : Math.max(0, Math.min(data.length - 1, i + step))].t; draw(key);
+  };
+  $('cards').append(c);
+}
+function show(key) {
+  const u = ui[key], d = state[key], r = R(key), on = d.state === 'ok', login = d.state === 'login', s = d.saved;
+  u.name.textContent = r.name; u.plot.setAttribute('aria-label', `${r.name} speed over the last 10 minutes. The readings are listed under Details.`);
+  u.form.hidden = !(login && !(S.ha && s && !s.bad)) && !u.editing; u.logout.hidden = login || S.ha; u.edit.hidden = login && !u.form.hidden && !u.editing; u.edit.setAttribute('aria-expanded', !!u.editing);
+  u.keep.hidden = !S.canSave || S.ha; u.forget.hidden = !s || s.fixed; u.useSaved.hidden = !s || !login; u.boot.hidden = !on || !r.reboot;
+  u.note.textContent = [S.ha ? 'The login is kept in this app’s private data in Home Assistant.' : '', s?.fixed ? 'Now using the login from the Configuration tab.' : s ? `A login is saved for "${s.user}". To update it, enter the new one${S.ha ? '' : ' and keep Save ticked'}.` : ''].filter(Boolean).join(' ');
+  if (s && !u.known) { u.user.value = s.user; u.save.checked = true; } u.known = !!s; u.live.hidden = u.more.hidden = !on;
+  u.state.replaceChildren(...(on ? [leds(d.down, d.up)] : []), on ? light('good', 'Online') : login ? light('warn', 'Not logged in') : light('bad', 'Not reachable'));
+  u.msg.textContent = u.problem || (login && s?.bad) || d.message || '';
+  u.sub.textContent = [S.routers.some(x => x.parent === key) ? 'Internet side' : r.parent ? 'Behind ' + R(r.parent).name : '', d.firmware].filter(Boolean).join(' · ');
+  if (!on) return;
+  const dash = v => v == null || v === '' ? '–' : v, pct = v => v == null ? '–' : v + '%', about = r.kind === 'cudy' ? 'About ' : '';
+  const facts = r.kind === 'cudy' ? [['Internet', d.internet], ['Address', dash(d.ip)], ['Running for', dash(d.uptime)], ['Devices', d.devices.length]] : [['Running for', dash(d.uptime == null ? null : duration(d.uptime))], ['Wi-Fi devices', d.devices.length], ['Memory used', pct(d.memory)], ['Storage used', pct(d.disk)]];
+  facts.push(['Downloaded today', about + size(d.today.down)], ['Uploaded today', about + size(d.today.up)]);
+  u.facts.replaceChildren(...facts.map(([k, v]) => el('div', '', el('dt', k), el('dd', v))));
+}
+function niceMax(v, least = 1e4) { const p = 10 ** Math.floor(Math.log10(Math.max(v, least))); return [1, 2, 5, 10].map(m => m * p).find(m => m >= v); }
+function draw(key) {
+  const u = ui[key], data = history[key], box = u.plot, W = box.clientWidth, H = box.clientHeight;
+  if (!W) return;
+  const last = data.at(-1); u.dv.textContent = speed(last?.down); u.uv.textContent = speed(last?.up);
+  if (data.length < 2) { box.replaceChildren(cls(el('p', 'Collecting readings…'), 'muted empty')); return; }
+  const L = 70, Rt = 8, T = 8, B = 22, end = last.t, max = niceMax(Math.max(...data.flatMap(p => [p.down, p.up])));
+  const span = Math.min(SPAN, Math.max(60000, end - data[0].t));
+  const x = t => L + (W - L - Rt) * (1 - (end - t) / span), y = v => T + (H - T - B) * (1 - v / max);
+  const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' });
+  for (const f of [0, .5, 1]) {
+    s.append(svg('line', { x1: L, x2: W - Rt, y1: y(max * f), y2: y(max * f), stroke: 'var(--line)' }), svg('text', { x: L - 8, y: y(max * f) + 4, 'text-anchor': 'end' }, f ? speed(max * f) : '0'));
+    s.append(svg('text', { x: x(end - span * (1 - f)), y: H - 5, 'text-anchor': f === 1 ? 'end' : f ? 'middle' : 'start' }, new Date(end - span * (1 - f)).toLocaleTimeString()));
+  }
+  for (const k of ['up', 'down']) s.append(svg('path', { d: data.map((p, i) => (i ? 'L' : 'M') + x(p.t).toFixed(1) + ' ' + y(p[k]).toFixed(1)).join(''), fill: 'none', stroke: `var(--${k})`, 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+  box.replaceChildren(s);
+  const p = hover[key] == null ? null : data.find(d => d.t === hover[key]);
+  if (p) {
+    s.append(svg('line', { x1: x(p.t), x2: x(p.t), y1: T, y2: H - B, stroke: 'var(--muted)' }));
+    for (const k of ['up', 'down']) s.append(svg('circle', { cx: x(p.t), cy: y(p[k]), r: 4.5, fill: `var(--${k})`, stroke: 'var(--card)', 'stroke-width': 2 }));
+    const tip = cls(el('div', '', el('div', new Date(p.t).toLocaleTimeString())), 'tip');
+    for (const k of ['down', 'up']) { const m = cls(el('i'), 'key'); m.style.background = `var(--${k})`; tip.append(el('div', '', m, `${k === 'down' ? 'Download' : 'Upload'}: ${speed(p[k])}`)); }
+    if (x(p.t) > W / 2) tip.style.right = W - x(p.t) + 12 + 'px'; else tip.style.left = x(p.t) + 12 + 'px';
+    box.append(tip);
+  }
+  u.pointAt = px => data.reduce((a, d) => Math.abs(x(d.t) - px) < Math.abs(x(a.t) - px) ? d : a).t;
+}
+function drawDetails() {
+  const d = state[opened]; if (!d) return;
+  if (d.state !== 'ok') { $('dialog').close(); return; }
+  $('dTitle').textContent = R(opened).name + ' details';
+  $('dBody').replaceChildren(...d.details.map(g => el('section', '', el('h3', g.title), el('dl', '', ...g.items.flatMap(([k, v]) => [el('dt', k), el('dd', v)])))));
+  rows('history', [...history[opened]].reverse().map(p => [new Date(p.t).toLocaleTimeString(), speed(p.down), speed(p.up)]), 3, 'No readings yet');
+}
+
+// lines: [{ pts: [[time, value or null]], color }]
+function chart(box, lines, from, to, show, low, high) {
+  const W = box.clientWidth, H = box.clientHeight; if (!W) return;
+  if (!lines.some(l => l.pts.filter(p => p[1] != null).length > 1)) { box.replaceChildren(cls(el('p', 'Collecting readings…'), 'muted empty')); return; }
+  const L = 72, x = v => L + (W - L - 10) * (v - from) / Math.max(1, to - from), y = v => 8 + (H - 30) * (1 - (Math.min(high, Math.max(low, v)) - low) / (high - low)), g = svg('svg', { viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' });
+  for (const f of [0, .5, 1]) { const v = low + (high - low) * f; g.append(svg('line', { x1: L, x2: W - 10, y1: y(v), y2: y(v), stroke: 'var(--line)' }), svg('text', { x: L - 8, y: y(v) + 4, 'text-anchor': 'end' }, show(v))); }
+  g.append(svg('text', { x: L, y: H - 5 }, seen(from)), svg('text', { x: W - 10, y: H - 5, 'text-anchor': 'end' }, seen(to)));
+  for (const { pts, color, gap = Infinity, dots } of lines) {
+    let path = '', last = null; for (const [at, v] of pts) { if (v == null) { last = null; continue; } path += (last != null && at - last <= gap ? 'L' : 'M') + x(at).toFixed(1) + ' ' + y(v).toFixed(1); last = at; if (dots) { const c = svg('circle', { cx: x(at), cy: y(v), r: 4, fill: color }); c.append(svg('title', {}, seen(at) + ': ' + show(v))); g.append(c); } }
+    g.append(svg('path', { d: path, fill: 'none', stroke: color, 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+  }
+  box.replaceChildren(g);
+}
+
+// ---- network center ----
+const spot = d => (kindOf(d) === 'wired' ? '0' : /2\.4/.test(d.link) ? '1' : '2') + d.mac;     // fixed order, so a port never moves
+function drawRack() {
+  const box = $('rack'); if (!box.clientWidth || pressed(box)) return;
+  const lamp = (name, on, wrong) => cls(el('span', '', el('i'), name), wrong ? 'wrong' : on ? 'on' : '');
+  redraw(box, S.routers.map(r => {
+    const ok = isOk(r.id), d = state[r.id], list = all.filter(x => x.router === r.id).sort((a, b) => spot(a) < spot(b) ? -1 : 1);
+    const line = (arrow, bits, c) => { const i = el('i', arrow + ' '); i.style.color = `var(--${c})`; return el('span', '', i, ok ? speed(bits) : '--'); };
+    const lamps = [lamp('Power', ok, !ok), lamp('Internet', ok && S.quality.online === true, S.quality.online === false)]; if (ok) for (const b of ['2.4 GHz', '5 GHz']) if (d.wifi.some(w => w.band === b)) lamps.push(lamp(b, d.wifi.some(w => w.band === b && lit(w.status))));
+    const big = leds(ok ? d.down : 0, ok ? d.up : 0, !ok, r.id);
+    const ports = list.map(x => {
+      const most = Math.max(x.down || 0, x.up || 0), p = btn('', () => openDevice(x.mac), 'port' + (x.gone ? ' dark' : most >= 1500 ? ' live' : '')); p.dataset.key = 'p' + x.mac;
+      p.style.setProperty('--glow', (x.up || 0) > (x.down || 0) ? 'var(--up)' : 'var(--down)'); p.title = `${x.label}: ${x.gone ? 'offline' : x.link + ', download ' + speed(x.down) + ', upload ' + speed(x.up)}`;
+      p.append(leds(x.down, x.up, x.gone, x.mac), cls(el('span', '', icon(typeOf(x))), 'jack'), el('b', x.label), cls(el('span', x.gone ? 'Offline' : x.paused ? 'Paused' : most >= 1500 ? '↓ ' + speed(x.down) : 'Quiet'), 's'), cls(el('span', x.gone ? 'Last ' + seen(x.last) : most >= 1500 ? '↑ ' + speed(x.up) : '#' + x.rank + ' today'), 's')); return p;
+    });
+    if (!ports.length) ports.push(cls(el('p', ok ? S.routers.some(x => x.parent === r.id) ? 'Carries the internet for ' + S.routers.filter(x => x.parent === r.id).map(x => x.name).join(', ') + '. No Wi-Fi devices of its own.' : 'No devices right now' : d.message || 'Not logged in'), 'muted'));
+    const area = cls(el('div', '', ...ports), 'sockets'); if (!list.length) area.style.display = 'block';
+    return cls(el('div', '', cls(el('div', '', cls(el('span', '', el('b', r.name), big), 'with'), cls(el('div', '', line('↓', d.down, 'down'), line('↑', d.up, 'up')), 'lcd'), cls(el('div', '', ...lamps), 'lamps')), 'face'), area), 'unit');
+  }));
+  if (!S.routers.length) box.append(cls(el('p', 'No routers yet. Choose Add router.'), 'muted'));
+}
+$('addHere').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); go('routers'); $('aName').focus(); };
+$('full').hidden = !document.fullscreenEnabled; $('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('rackCard').requestFullscreen().catch(() => note('Full screen is not allowed here.'));
+document.onfullscreenchange = () => { $('full').textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; if (S) drawRack(); };
+
+// ---- groups ----
+function drawGroups() {
+  if (pressed($('groups'))) return;
+  const map = new Map(); for (const d of all) if (d.group) map.set(d.group, [...(map.get(d.group) || []), d]);
+  $('gNote').textContent = map.size ? '' : 'Open a device and type a group name, such as Kids or Cameras. The whole group then appears here.';
+  redraw($('groups'), [...map].sort((a, b) => a[0].localeCompare(b[0])).map(([name, list]) => {
+    const on = list.filter(d => !d.gone), can = list.filter(d => d.paused != null), off = can.length && can.every(d => d.paused), total = k => on.reduce((a, d) => a + (d[k] || 0), 0); let b = null;
+    if (S.ha) { b = btn(off ? 'Give internet back' : 'Pause internet', async () => { if (off || await ask(`Pause internet for ${name}?`, list.map(d => d.label).join(', ') + ' will have no internet until you give it back.', 'Pause')) act(b, { action: 'group', group: name, on: !off }); }, off ? 'main' : ''); b.disabled = !can.length; b.title = can.length ? '' : 'Home Assistant has no internet switch for these devices'; b.dataset.key = 'g' + name; }
+    return el('li', '', leds(total('down'), total('up'), !on.length, name), el('div', '', el('b', name), el('br'), cls(el('span', `${on.length} of ${list.length} online · ${size(list.reduce((a, d) => a + d.today.down, 0))} today · ↓ ${speed(total('down'))}  ↑ ${speed(total('up'))}`), 'muted')), off ? cls(el('span', 'Paused'), 'tag bad') : null, b);
+  }));
+}
+
+// ---- devices ----
+let all = [], live = [], topDown = 1;
+function gather() {
+  const map = new Map(), order = [...S.routers].sort((a, b) => (a.kind === 'openwrt') - (b.kind === 'openwrt'));
+  // A device on an extender can also be in the Cudy list: show it once, under the extender.
+  for (const r of order) if (isOk(r.id)) for (const d of state[r.id].devices) {
+    const id = d.mac || d.ip, old = map.get(id) || {};
+    map.set(id, { ...d, router: r.id, name: d.name || old.name, ip: d.ip || old.ip, down: d.down ?? old.down, up: d.up ?? old.up });
+  }
+  const name = d => ({ ...d, label: d.given || (d.name && d.name !== 'Unknown' ? d.name : '') || d.mac || d.ip });
+  live = [...map.values()].map(name).sort((a, b) => b.today.down - a.today.down); live.forEach((d, i) => { d.rank = i + 1; });
+  all = [...live, ...S.offline.map(d => name({ ...d, gone: true, signal: '' }))]; topDown = Math.max(1, ...all.map(d => d.today.down));
+}
+function nameCell(d) { const b = btn(d.label, () => openDevice(d.mac), 'link'); b.dataset.key = d.mac; return cls(el('span', '', icon(typeOf(d)), b, d.isNew ? cls(el('span', 'New'), 'tag warn') : null, d.paused ? cls(el('span', 'Paused'), 'tag bad') : null), 'with'); }
+function connection(d) { return cls(el('span', '', leds(d.down, d.up, d.gone, d.mac), icon(kindOf(d)), d.gone ? 'Offline, last seen ' + seen(d.last) : d.link || 'Unknown'), 'with'); }
+function downCell(d) { const e = el('div', size(d.today.down)), b = cls(el('i'), 'share'); b.style.width = d.today.down / topDown * 100 + '%'; if (d.today.down) e.append(b); return e; }
+const COLS = [['Rank', d => d.rank ? '#' + d.rank : '–', d => d.rank ?? 9999], ['Name', nameCell, d => d.label], ['Connection', connection, d => kindOf(d) + d.link], ['Signal', signal, d => dbm(d) ?? -999],
+  ['Downloaded today', downCell, d => d.today.down], ['Uploaded today', d => size(d.today.up), d => d.today.up],
+  ['Speed now', d => d.gone ? '–' : `↓ ${speed(d.down)}  ↑ ${speed(d.up)}`, d => (d.down ?? 0) + (d.up ?? 0)], ['Router', d => R(d.router)?.name],
+  ['IP address', d => d.ip], ['Connected for', d => d.gone ? '–' : duration(d.time)], ['MAC address', d => d.mac]];
+const heads = COLS.map(([name], i) => { const b = btn(name, () => { sort = { col: i, dir: sort.col === i ? -sort.dir : [3, 4, 5, 6].includes(i) ? -1 : 1 }; drawDevices(); }); $('heads').append(el('th', '', b)); return b; });
+function drawDevices() {
+  if (!S || pressed($('devices'))) return;
+  const on = S.routers.some(r => isOk(r.id)), status = $('status').value;
+  const want = $('find').value.trim().toLowerCase(), only = $('only').value, kind = $('kind').value, val = COLS[sort.col][2] || COLS[sort.col][1];
+  const list = all.filter(d => (!status || (status === 'new' ? d.isNew : !!d.gone === (status === 'off'))) && (!only || d.router === only) && (!kind || kindOf(d) === kind) && (!want || [d.label, d.name, d.ip, d.mac].join(' ').toLowerCase().includes(want)))
+    .sort((a, b) => { if (!a.gone !== !b.gone) return a.gone ? 1 : -1; const p = val(a) ?? '', q = val(b) ?? ''; return sort.dir * (typeof p === 'number' && typeof q === 'number' ? p - q : String(p).localeCompare(String(q), undefined, { numeric: true })); });
+  heads.forEach((b, i) => { b.setAttribute('aria-pressed', i === sort.col); b.textContent = COLS[i][0] + (i === sort.col ? sort.dir > 0 ? ' ↑' : ' ↓' : ''); });
+  $('devTitle').textContent = on ? `Devices (${list.length === all.length ? all.length : list.length + ' of ' + all.length})` : 'Devices';
+  rows('devices', list.map(d => COLS.map(c => c[1](d))), COLS.length, !on ? 'Log in to a router to see its devices' : all.length ? 'No device matches' : 'No devices right now');
+  list.forEach((d, i) => $('devices').rows[i].classList.toggle('gone', !!d.gone));
+}
+function drawHeader() {
+  const on = S.routers.some(r => isOk(r.id)), n = k => on ? live.filter(d => kindOf(d) === k).length : '–', q = S.quality.online;
+  $('sNet').replaceChildren(icon('globe'), 'Internet', q == null ? el('b', 'Checking') : light(q ? 'good' : 'bad', q ? 'Connected' : 'Down'));
+  $('sOn').replaceChildren(light('good', 'Devices connected'), el('b', on ? live.length : '–'));
+  $('sOff').replaceChildren(cls(el('i'), 'dot'), 'Offline', el('b', on ? S.offline.length : '–'));
+  $('sWired').replaceChildren(icon('wired'), 'Wired', el('b', n('wired'))); $('sWifi').replaceChildren(icon('wifi'), 'Wi-Fi', el('b', n('wifi')));
+}
+$('find').oninput = $('status').onchange = $('only').onchange = $('kind').onchange = drawDevices;
+for (const [v, n] of Object.entries(TYPES)) { const o = el('option', n); o.value = v; $('vType').append(o); }
+function openDevice(mac) {
+  const d = all.find(x => x.mac === mac); if (!d) return; shown = mac;
+  $('vName').value = d.given; $('vName').placeholder = d.name || ''; $('vType').value = d.type; $('vLimit').value = d.limit; $('vGroup').value = d.group; fillVia($('vVia'), [['', 'Straight to ' + (R(d.router)?.name || 'the router')]], d.via, mac); $('gList').replaceChildren(...[...new Set(['Kids', 'Family', 'Cameras', 'Guests', 'Work', 'Smart home', ...all.map(x => x.group).filter(Boolean)])].map(g => { const o = el('option'); o.value = g; return o; })); $('vTrust').checked = d.trusted; $('vWatch').checked = d.watch;
+  $('vSched').checked = !!d.sched?.on; $('vFrom').value = d.sched?.from || '22:00'; $('vTo').value = d.sched?.to || '06:00'; $('vTimes').hidden = !$('vSched').checked;
+  drawDevice(); $('dev').showModal(); loadHistory(mac);
+}
+// Choices for "Connected through": added equipment first, then other devices.
+function fillVia(box, first, value, self) {
+  const list = [...first, ...S.extras.map(x => [x.id, x.name]), ...all.filter(d => d.mac !== self).sort((a, b) => ['switch', 'extender', 'router'].includes(typeOf(b)) - ['switch', 'extender', 'router'].includes(typeOf(a)) || a.label.localeCompare(b.label)).map(d => [d.mac, d.label])];
+  box.replaceChildren(...list.map(([v, n]) => { const o = el('option', n); o.value = v; return o; })); box.value = value; if (box.selectedIndex < 0) box.selectedIndex = 0;
+}
+async function loadHistory(mac) {
+  $('vDays').replaceChildren(); $('vOn').replaceChildren(); $('vOnNote').textContent = 'Loading…';
+  let h; try { const r = await fetch('api/history?mac=' + encodeURIComponent(mac)); if (!r.ok) throw 0; h = await r.json(); } catch { if (shown === mac) $('vOnNote').textContent = 'The history could not be read.'; return; }
+  if (shown !== mac) return;
+  const days = [...h.days].reverse(), top = Math.max(1, ...days.map(d => d.down)); $('vFirst').textContent = dayName(days[0].day);
+  $('vDays').replaceChildren(...days.map(d => { const b = cls(el('div'), d.counted ? '' : 'none'); b.style.height = d.down / top * 100 + '%'; b.title = dayName(d.day) + ': ' + (d.counted ? size(d.down) : 'not counted'); return b; }));
+  const now = Date.now(), from = now - 86400000, s = svg('svg', { class: 'strip', viewBox: '0 0 1000 18', preserveAspectRatio: 'none', role: 'img', 'aria-label': 'Times online' }), on = h.online.filter(o => o[1] > from);
+  for (const [a, b] of on) { const x = Math.max(0, (a - from) / 86400), r = svg('rect', { x, y: 0, width: Math.max(2, (b - from) / 86400 - x), height: 18, fill: 'var(--good)' }); r.append(svg('title', {}, seen(a) + ' to ' + seen(b))); s.append(r); }
+  $('vOn').append(s); const total = on.reduce((t, [a, b]) => t + b - Math.max(a, from), 0);
+  $('vOnNote').textContent = `Seen online for ${duration(total / 1000)}${on.length ? ', last time from ' + seen(on.at(-1)[0]) : ''}. Counted only while this program is running.`;
+}
+function drawDevice() {
+  const d = all.find(x => x.mac === shown); if (!d) return;
+  $('vTitle').textContent = d.label;
+  $('vFacts').replaceChildren(...[['Status', d.gone ? 'Offline' : 'Connected'], ['Connection', d.link || '–'], ['Download now', d.gone ? '–' : speed(d.down)], ['Upload now', d.gone ? '–' : speed(d.up)], ['Downloaded today', size(d.today.down)], ['Uploaded today', size(d.today.up)], ['IP address', d.ip || '–'], ['MAC address', d.mac], ['First seen', d.first ? seen(d.first) : 'Before this version']].map(([k, v]) => el('div', '', el('dt', k), el('dd', v))));
+  const can = S.ha && d.paused != null; $('vHa').hidden = !S.ha; $('vPause').hidden = !can; $('vPause').textContent = d.paused ? 'Give internet back' : 'Pause internet';
+  $('vNote').textContent = !S.ha ? 'Pausing its internet works in the Home Assistant app.' : can ? 'Time in this app: ' + S.zone : 'Home Assistant has no internet switch for this device yet. In the Cudy integration’s options, turn on client controls.';
+}
+$('vSched').onchange = () => { $('vTimes').hidden = !$('vSched').checked; };
+$('vClose').onclick = () => $('dev').close(); $('dev').onclose = () => { shown = null; };
+$('devForm').onsubmit = async e => { e.preventDefault(); if (await act(null, { mac: shown, name: $('vName').value, type: $('vType').value, trusted: $('vTrust').checked, watch: $('vWatch').checked, limit: +$('vLimit').value || 0, group: $('vGroup').value, via: $('vVia').value, ...(S.ha && { sched: { on: $('vSched').checked, from: $('vFrom').value, to: $('vTo').value } }) }, 'device', 'Saved')) $('dev').close(); };
+$('vPause').onclick = async () => { const d = all.find(x => x.mac === shown); if (d) { await act($('vPause'), { action: 'pause', mac: d.mac, on: !d.paused }, 'control', d.paused ? 'Internet is back on' : 'Internet paused'); } };
+
+// ---- data flow ----
+function drawFlow() {
+  const box = $('map'); let W = box.parentNode.clientWidth; if (page !== 'flow' || !W || pressed(box)) return;
+  if (!S.routers.some(r => isOk(r.id))) { box.style.height = ''; box.replaceChildren(cls(el('p', 'Log in to a router to see the data flow.'), 'muted')); return; }
+  const wide = box.parentNode.clientWidth >= 760, rowH = wide ? 50 : 54, nodeH = wide ? 42 : 46, nodes = [], used = new Set();
+  // What hangs behind each thing: "Connected through" first, otherwise its router.
+  const inside = new Map(), put = (id, k) => inside.set(id, [...(inside.get(id) || []), k]), here = new Set([...live.map(d => d.mac), ...S.extras.map(x => x.id)]), byMac = new Map(all.map(d => [d.mac, d]));
+  for (const d of live) if (d.via && !here.has(d.via) && byMac.has(d.via)) here.add(d.via);
+  for (const x of S.extras) put(here.has(x.via) || R(x.via) ? x.via : S.routers[0].id, { kind: 'extra', eq: x, id: x.id });
+  for (const d of all) if (here.has(d.mac)) put(d.via && here.has(d.via) ? d.via : d.router, { kind: 'device', d, id: d.mac });
+  const total = n => { n.down = n.own?.[0] || 0; n.up = n.own?.[1] || 0; for (const k of n.kids) { n.down += k.down; n.up += k.up; } };
+  const grow = (n, depth) => { n.depth = depth; if (n.d) n.own = [n.d.down || 0, n.d.up || 0]; nodes.push(n); used.add(n.id); n.kids = (inside.get(n.id) || []).filter(k => !used.has(k.id)).map(k => grow(k, depth + 1)); total(n); return n; };
+  const branch = (r, depth) => {                    // router, then what hangs from it
+    if (used.has(r.id)) return null; used.add(r.id);
+    const n = { kind: 'router', r, depth, ok: isOk(r.id) }; nodes.push(n);
+    n.kids = [...S.routers.filter(x => x.parent === r.id).map(x => branch(x, depth + 1)), ...(inside.get(r.id) || []).filter(k => !used.has(k.id)).map(k => grow(k, depth + 1))].filter(Boolean);
+    if (n.ok) { n.down = state[r.id].down || 0; n.up = state[r.id].up || 0; } else { n.down = n.up = 0; } return n;
+  };
+  const top = { kind: 'net', depth: 0 }; nodes.push(top);
+  top.kids = [...S.routers.filter(r => !r.parent), ...S.routers].map(r => branch(r, 1)).filter(Boolean); total(top);
+  const leaf = n => !n.kids.length && (n.kind === 'device' || n.kind === 'extra'), deep = Math.max(...nodes.filter(n => !leaf(n)).map(n => n.depth)) + 1;
+  const tight = wide && deep * 178 + 270 > W; if (tight) W = Math.max(...nodes.filter(leaf).map(n => n.depth), deep) * 178 + 270;
+  const devW = Math.min(340, W * .32, Math.max(270, W - deep * 270)), step = (W - devW) / deep, midW = Math.min(245, step - 34);
+  let line = 0;
+  const place = n => {
+    if (wide) {
+      n.kids.forEach(place); n.w = leaf(n) ? devW : midW; n.x = leaf(n) ? (tight ? n.depth * step : W - devW) : n.depth * step;
+      n.y = n.kids.length ? (n.kids[0].y + n.kids.at(-1).y) / 2 : line++ * rowH;
+    } else { n.x = n.depth * 18; n.w = W - n.x; n.y = line++ * rowH; n.kids.forEach(place); }
+  };
+  place(top);
+  const H = line * rowH, s = svg('svg', { width: W, height: H, 'aria-hidden': 'true' }), now = Date.now();
+  for (const n of nodes) for (const k of n.kids) {
+    const y0 = n.y + nodeH / 2, y1 = k.y + nodeH / 2, x0 = n.x + n.w, m = (x0 + k.x) / 2;
+    const d = off => wide ? `M${x0} ${y0 + off}C${m} ${y0 + off} ${m} ${y1 + off} ${k.x} ${y1 + off}` : `M${n.x + 9 + off} ${n.y + nodeH}V${y1 + off}H${k.x}`;
+    s.append(svg('path', { d: d(0), class: 'wire', 'stroke-width': 1.5 }));
+    // More data: thicker and faster.
+    for (const [bits, name, off] of [[k.down, 'in', -2.5], [k.up, 'out', 2.5]]) if (bits >= 1500) {
+      const power = Math.min(1, Math.log10(bits / 1000) / 5), sec = 1.7 - 1.35 * power, p = svg('path', { d: d(off), class: 'flow ' + name, 'stroke-width': (1.6 + 3 * power).toFixed(1) });
+      p.style.setProperty('--s', sec.toFixed(2) + 's'); p.style.animationDelay = -(now % (sec * 1000)) + 'ms'; s.append(p);
+    }
+  }
+  const now2 = n => `↓ ${speed(n.down)}  ↑ ${speed(n.up)}`;
+  const kids = nodes.map(n => {
+    const d = n.d, dev = n.kind === 'device', gone = d?.gone || (n.kind === 'router' && !n.ok), e = dev ? btn('', () => openDevice(d.mac)) : el('div');
+    e.className = 'node' + (gone ? ' dead' : '');
+    if (dev) { e.dataset.key = d.mac; e.append(cls(el('span', d.rank ? '#' + d.rank : ''), 'rank')); }
+    if (leaf(n) || !wide || midW > 190) e.append(icon(dev ? typeOf(d) : n.kind === 'extra' ? n.eq.type : n.kind === 'net' ? 'globe' : n.r.kind === 'cudy' ? 'router' : 'extender'));
+    e.append(cls(el('span', '', el('b', dev ? d.label : n.kind === 'net' ? 'Internet' : n.kind === 'extra' ? n.eq.name : n.r.name), cls(el('span', gone ? dev ? 'Offline' : 'Not connected' : dev && !n.kids.length ? `${size(d.today.down)} today · ${now2(n)}` : now2(n)), 's')), 't'), leds(n.down, n.up, gone, d?.mac || n.id || n.r?.id || ''));
+    e.title = dev ? `${d.label}: ${d.link}, ${now2(n)}` : ''; Object.assign(e.style, { left: n.x + 'px', top: n.y + 'px', width: n.w + 'px', height: nodeH + 'px' }); return e;
+  });
+  box.style.height = H + 'px'; redraw(box, [s, ...kids]);
+}
+
+// ---- Wi-Fi ----
+let band = '';
+for (const [v, name] of [['', 'All'], ['2.4 GHz', '2.4 GHz'], ['5 GHz', '5 GHz']]) { const b = btn(name, () => { band = v; drawWifi(); }); b.dataset.band = v; $('bands').append(b); }
+async function flip(b, r, w, on) {
+  const v = on ? { minutes: 0 } : await ask(`Turn off ${w.band} Wi-Fi?`, `Every device on "${w.name}" loses its connection${w.band === '2.4 GHz' ? ', including cameras and smart home devices that use it' : ''}. If you are using this Wi-Fi now, you may lose this page too.`, 'Turn off', true);
+  if (v) return act(b, { action: 'wifi', router: r.id, band: w.band, on, minutes: v.minutes }, 'control', `${w.band} Wi-Fi is ${on ? 'on' : 'off'}`);
+}
+function drawWifi() {
+  if (!S || pressed($('wifi'))) return;
+  for (const b of $('bands').children) b.setAttribute('aria-pressed', b.dataset.band === band);
+  const any = S.routers.some(r => isOk(r.id)), nets = S.routers.filter(r => isOk(r.id)).flatMap(r => state[r.id].wifi.map(w => ({ w, r }))).filter(x => !band || x.w.band === band);
+  const cudy = S.routers.some(r => r.kind === 'cudy' && isOk(r.id));
+  $('wifiNote').textContent = !cudy ? '' : !S.ha ? 'Turning Wi-Fi on and off works in the Home Assistant app.' : S.controlError || (S.routers.some(r => r.kind === 'cudy' && !Object.keys(r.wifi).length) ? 'No Wi-Fi switches found for a Cudy. Choose its Home Assistant device on the Routers page.' : '');
+  redraw($('wifi'), nets.map(({ w, r }) => {
+    const has = r.wifi[w.band], job = S.jobs.find(j => j.router === r.id && j.band === w.band), on = lit(w.status);
+    let b = null; if (has) { const turnOn = has === 'off'; b = btn(turnOn ? 'Turn on' : 'Turn off', () => flip(b, r, w, turnOn), turnOn ? 'main' : ''); b.dataset.key = r.id + w.band; }
+    return el('li', '', icon('wifi'), el('div', '', el('b', w.name), el('br'), cls(el('span', [r.name, w.band, 'channel ' + w.channel].filter(Boolean).join(' · ')), 'muted')),
+      w.uplink ? cls(el('span', 'Brings in your internet, so it is locked'), 'muted') : null, job ? cls(el('span', 'Back on at ' + seen(job.at)), 'muted') : null, on ? light('good', 'On') : light('warn', /^(disabled|off)$/i.test(w.status) ? 'Off' : w.status), b);
+  }));
+  if (!nets.length) $('wifi').append(cls(el('li', any ? 'No network on this band' : 'Log in to a router to see its Wi-Fi'), 'muted'));
+  const weak = live.filter(d => dbm(d) != null && dbm(d) < -70).sort((a, b) => dbm(a) - dbm(b));
+  if (!pressed($('weak'))) redraw($('weak'), weak.length ? weak.map(d => { const b = btn(d.label, () => openDevice(d.mac), 'link'); b.dataset.key = 'w' + d.mac; return el('li', '', icon(typeOf(d)), el('div', '', b, el('br'), cls(el('span', d.link + ' · ' + R(d.router).name), 'muted')), signal(d)); }) : [cls(el('li', any ? 'None. All signals are good enough.' : 'Log in to a router first'), 'muted')]);
+}
+// ---- equipment added by hand ----
+let extraKey = '';
+function drawExtras() {
+  const key = JSON.stringify([S.extras, S.routers.map(r => [r.id, r.name]), all.map(d => d.mac + d.label).sort()]); if (key === extraKey) return; extraKey = key;
+  const old = $('xVia').value; fillVia($('xVia'), S.routers.map(r => [r.id, r.name]), old);
+  const name = id => R(id)?.name || S.extras.find(x => x.id === id)?.name || all.find(d => d.mac === id)?.label || 'a removed device';
+  $('extras').replaceChildren(...S.extras.map(x => el('li', '', icon(x.type), el('div', '', el('b', x.name), el('br'), cls(el('span', 'Connected to ' + name(x.via)), 'muted')), btn('Remove', () => act(null, { action: 'remove', id: x.id }, 'extras', 'Removed'), 'risk'))));
+}
+$('extra').onsubmit = async e => { e.preventDefault(); if (await act(null, { action: 'add', name: $('xName').value, type: $('xType').value, via: $('xVia').value }, 'extras', 'Added')) $('xName').value = ''; };
+
+// ---- statistics ----
+let reports = null, period = 0, reportAt = 0;
+['Today', '7 days', '30 days'].forEach((n, i) => { $('periods').append(btn(n, () => { period = i; drawReport(); })); });
+async function loadReport() { if (page !== 'stats' || Date.now() - reportAt < 15000) return; reportAt = Date.now(); try { const r = await fetch('api/report'); reports = r.ok ? await r.json() : null; } catch { reports = null; } drawReport(); }
+function drawReport() {
+  if (!S) return;
+  [...$('periods').children].forEach((b, i) => b.setAttribute('aria-pressed', i === period));
+  const p = reports?.[period], max = Math.max(1, ...(p?.devices || []).map(d => d.down)), bar = (v, m, c) => { const e = el('div', size(v)), b = cls(el('i'), 'share'); b.style.width = v / m * 100 + '%'; b.style.background = `var(--${c})`; e.append(b); return e; };
+  $('repNote').textContent = p ? `${period ? `${p.counted} of ${p.days} days counted so far. ` : ''}Device amounts are estimates from their speed.` : '';
+  rows('repDev', (p?.devices || []).map((d, i) => ['#' + (i + 1), d.name, bar(d.down, max, 'down'), bar(d.up, max, 'up')]), 4, p ? 'Nothing counted yet' : 'Log in to a router to see this');
+  rows('repRouter', (p?.routers || []).map(r => [r.name, size(r.down), size(r.up)]), 3, 'Nothing counted yet');
+  const days = state[$('dayOf').value]?.days || [], top = Math.max(1, ...days.flatMap(d => [d.down, d.up]));
+  rows('repDay', days.map(x => [dayName(x.day), bar(x.down, top, 'down'), bar(x.up, top, 'up')]), 3, 'Nothing counted yet');
+}
+$('dayOf').onchange = drawReport;
+
+// ---- speed test and quality ----
+$('tGo').onclick = () => act($('tGo'), {}, 'speedtest', 'Speed test started');
+const ms = v => v == null ? '–' : (v < 10 ? v.toFixed(1) : Math.round(v)) + ' ms';
+const tiles = (id, list) => $(id).replaceChildren(...list.map(([k, v]) => el('div', '', cls(el('span', k), 'muted'), el('b', v))));
+function drawSpeed() {
+  const t = S.test, run = ['ping', 'down', 'up'].includes(t.phase), last = run ? t : t.phase === 'done' ? t : S.tests[0] || {};
+  $('tGo').disabled = run; $('tGo').textContent = run ? 'Testing…' : 'Start speed test';
+  $('tWhat').textContent = { ping: 'Measuring response time', down: 'Download', up: 'Upload', done: 'Finished', failed: t.message }[t.phase] || (S.tests[0] ? 'Last test ' + seen(S.tests[0].t) : 'Ready');
+  $('tNow').textContent = run ? (t.phase === 'ping' ? '…' : speed(t.now)) : speed(last.down); $('tBar').style.width = (run ? t.done : t.phase === 'done' ? 1 : 0) * 100 + '%'; $('tBar').style.background = t.phase === 'up' ? 'var(--up)' : 'var(--down)';
+  tiles('tTiles', [['Download', speed(last.down)], ['Upload', speed(last.up)], ['Response time', ms(last.ping)], ['Variation', ms(last.jitter)]]);
+  $('tNote').textContent = `Measures from ${S.ha ? 'your Home Assistant server' : 'this laptop'} to Cloudflare, a public test server. ${S.ha ? '' : 'On Wi-Fi, the laptop’s own signal can limit the result. '}One test can use up to 800 MB on a fast line.`;
+  rows('tList', S.tests.map(x => [seen(x.t), speed(x.down), speed(x.up), ms(x.ping), ms(x.jitter)]), 5, 'No tests yet');
+  const pts = S.quality.points, good = pts.filter(p => p.ms != null), sent = pts.reduce((a, p) => a + p.sent, 0), lost = pts.reduce((a, p) => a + p.lost, 0), mid = [...good].sort((a, b) => a.ms - b.ms)[good.length >> 1]?.ms;
+  $('qState').replaceChildren(S.quality.online == null ? el('span', 'Checking') : light(S.quality.online ? 'good' : 'bad', S.quality.online ? 'Connected' : 'Down'));
+  tiles('qTiles', [['Now', ms(pts.at(-1)?.ms)], ['Typical', ms(mid)], ['Lost', sent ? (lost / sent * 100).toFixed(lost ? 1 : 0) + '%' : '–'], ['Times down', S.outages.length]]);
+  rows('qOut', S.outages.map(o => [seen(o.from), o.to ? 'for ' + (o.to - o.from < 60000 ? 'under 1m' : duration((o.to - o.from) / 1000)) : 'still down']), 2, 'None recorded');
+  const w = v => Math.round(v) + ' ms', nowT = pts.at(-1)?.t || 0; chart($('qPlot'), [{ pts: pts.map(p => [p.t, p.ms]), color: 'var(--down)', gap: 120000 }], pts[0]?.t || 0, nowT, w, 0, niceMax(Math.max(0, ...good.map(p => p.ms)), 10));
+  const tests = [...S.tests].reverse(); chart($('tPlot'), [{ pts: tests.map(x => [x.t, x.up]), color: 'var(--up)', dots: true }, { pts: tests.map(x => [x.t, x.down]), color: 'var(--down)', dots: true }], tests[0]?.t || 0, tests.at(-1)?.t || 0, speed, 0, niceMax(Math.max(0, ...tests.flatMap(x => [x.down, x.up]))));
+  if (!$('auto').contains(document.activeElement) && !drawSpeed.dirty) { $('aOn').checked = S.auto.on; $('aTime').value = S.auto.time; }
+  // The Wi-Fi link of a router that gets its internet over Wi-Fi.
+  const linked = S.routers.filter(r => S.links[r.id] || state[r.id].link), pick = $('linkOf'); $('linkCard').hidden = page !== 'speed' || !linked.length; if (!linked.length) return;
+  const keys = linked.map(r => r.id).join(); if (pick.dataset.keys !== keys) { pick.dataset.keys = keys; pick.replaceChildren(...linked.map(r => { const o = el('option', r.name); o.value = r.id; return o; })); } pick.hidden = linked.length < 2;
+  const r = R(pick.value) || linked[0], link = state[r.id].link, list = S.links[r.id] || [], word = v => v == null ? '–' : v >= -55 ? 'Strong' : v >= -67 ? 'Good' : v >= -75 ? 'Fair' : 'Weak', worst = list.length ? Math.min(...list.map(p => p[1])) : null;
+  $('linkNote').textContent = r.name + ' gets the internet over Wi-Fi. If your internet is slow while this signal is good, the cause is more likely your provider.';
+  tiles('linkTiles', [['Signal now', link ? link.signal + ' dBm' : '–'], ['Quality', word(link?.signal)], ['Link speed', speed(link?.rate)], ['Weakest', worst == null ? '–' : worst + ' dBm']]);
+  chart($('linkPlot'), [{ pts: list.map(p => [p[0], p[1]]), color: 'var(--down)', gap: 900000 }], list[0]?.[0] || 0, list.at(-1)?.[0] || 0, v => Math.round(v) + ' dBm', -90, -30);
+}
+$('linkOf').onchange = () => drawSpeed(); $('auto').oninput = () => { drawSpeed.dirty = true; };
+$('auto').onsubmit = async e => { e.preventDefault(); if (await act(null, { auto: { on: $('aOn').checked, time: $('aTime').value } }, 'settings', $('aOn').checked ? 'It will test every night at ' + $('aTime').value : 'Nightly test is off')) { drawSpeed.dirty = false; document.activeElement?.blur(); } };
+
+// ---- alerts and routers ----
+function drawEvents() {
+  $('week').checked = S.weekly.on;
+  $('evNote').textContent = S.ha ? 'Also sent to Home Assistant, and to your phone if you set it in the Configuration tab.' : 'Shown here only. The Home Assistant app can also send them to your phone.';
+  $('events').replaceChildren(...S.events.map(e => el('li', '', icon({ new: 'devices', internet: 'globe', router: 'router', device: 'unknown', limit: 'stats', report: 'stats', speed: 'speed', rule: 'clock' }[e.type] || 'bell'), el('div', '', el('b', e.title), ...e.text.split('\n').filter(Boolean).map(x => cls(el('div', x), 'muted'))), cls(el('span', seen(e.t)), 'muted'))));
+  if (!S.events.length) $('events').append(cls(el('li', 'No alerts yet'), 'muted'));
+}
+$('week').onchange = () => act(null, { weekly: { on: $('week').checked } }, 'settings', $('week').checked ? 'Weekly report is on' : 'Weekly report is off');
+$('bSave').onclick = async () => { try { const r = await fetch('api/backup'); if (!r.ok) throw new Error((await r.json()).message); const a = el('a'), u = URL.createObjectURL(await r.blob()); a.href = u; a.download = 'my-network-backup-' + new Date().toLocaleDateString('sv') + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); note('Backup saved to your downloads'); } catch (e) { note(e.message); } };
+$('bLoad').onclick = () => $('bFile').click();
+$('bFile').onchange = async () => { const f = $('bFile').files[0]; $('bFile').value = ''; if (!f) return; let b; try { b = JSON.parse(await f.text()); } catch { return note('This is not a My Network backup.'); } if (await ask('Restore this backup?', 'It replaces your current routers list, device names, settings and history.', 'Restore')) act(null, b, 'restore'); };
+let listKey = '';
+function drawRouters() {
+  const key = JSON.stringify([S.routers.map(r => [r.id, r.name, r.address, r.prefix, r.via, r.parent, state[r.id].state]), S.boxes]); if (key === listKey) return; listKey = key;    // keeps what you are typing
+  $('list').replaceChildren(...S.routers.map(r => {
+    const name = el('input'); name.value = r.name; name.maxLength = 40; name.setAttribute('aria-label', 'Name');
+    let pick = null; if (S.ha && r.kind === 'cudy') { pick = el('select'); pick.setAttribute('aria-label', 'Its device in Home Assistant'); for (const [v, n] of [['', S.boxes.length ? 'Find its switches by itself' : 'No Cudy switches found'], ...S.boxes.map(b => [b.id, 'Switches: ' + b.name])]) { const o = el('option', n); o.value = v; pick.append(o); } pick.value = r.prefix; }
+    const via = el('select'); via.setAttribute('aria-label', 'Gets its internet from'); for (const [v, n] of [['auto', 'Internet from: ' + (r.via === 'auto' && r.parent ? R(r.parent).name + ' (found)' : 'find by itself')], ['none', 'Straight to the internet'], ...S.routers.filter(x => x !== r).map(x => [x.id, 'Behind ' + x.name])]) { const o = el('option', n); o.value = v; via.append(o); } via.value = r.via;
+    const save = btn('Save', () => { listKey = ''; act(save, { action: 'edit', id: r.id, name: name.value, via: via.value, ...(pick && { prefix: pick.value }) }, 'routers', 'Saved'); });
+    const gone = btn('Remove', async () => { if (await ask(`Remove ${r.name}?`, 'It disappears from this app and its saved login is deleted. Nothing changes on the router.', 'Remove')) act(gone, { action: 'remove', id: r.id }, 'routers', 'Removed'); }, 'risk');
+    return el('li', '', icon(r.kind === 'cudy' ? 'router' : 'extender'), el('div', '', cls(el('div', '', name, via, pick), 'row'), cls(el('span', `${r.kind === 'cudy' ? 'Cudy' : 'OpenWrt'} · ${r.address}`), 'muted')), isOk(r.id) ? light('good', 'Online') : light('warn', state[r.id].state === 'login' ? 'Not logged in' : 'Not reachable'), save, gone);
+  }));
+  if (!S.routers.length) $('list').append(cls(el('li', 'No routers yet'), 'muted'));
+}
+$('add').onsubmit = async e => { e.preventDefault(); if (await act(null, { action: 'add', kind: $('aKind').value, name: $('aName').value, address: $('aAddr').value }, 'routers', 'Added. Now enter its login.')) { $('add').reset(); go('home'); const u = ui[S.routers.at(-1).id]; u?.card.scrollIntoView({ block: 'center' }); u?.input.focus(); } };
+
+// ---- connections and health: only what the routers really report ----
+function drawPorts() {
+  const list = [['globe', 'Internet', S.quality.online === true, S.quality.online == null ? '–' : S.quality.online ? 'Connected' : 'Down']];
+  for (const r of S.routers) {
+    const d = isOk(r.id) ? state[r.id] : null, get = (title, key) => d?.details.find(g => g.title.startsWith(title))?.items.find(i => i[0] === key)?.[1], short = r.name.split(' ')[0];
+    if (r.kind === 'cudy') {
+      const n = d?.devices.filter(x => kindOf(x) === 'wired').length; list.push(['wired', short + ' LAN', n > 0, d ? n + (n === 1 ? ' device' : ' devices') : '–']);
+      for (const b of ['2.4 GHz', '5 GHz']) { const w = d?.wifi.find(x => x.band === b); list.push(['wifi', `${short} ${b}`, lit(w?.status), w ? lit(w.status) ? 'Channel ' + w.channel : 'Off' : '–']); }
+    } else { const p = get('Port:', 'Link'); list.push(['wired', short + ' LAN', p === 'Connected', p || '–'], ['wifi', short + ' Wi-Fi', !!d?.wifi.some(w => lit(w.status)), d ? d.wifi.some(w => w.uplink && lit(w.status)) ? 'Internet link' : d.devices.length + ' devices' : '–']); }
+    list.push([r.kind === 'cudy' ? 'router' : 'extender', short, !!d, d ? 'Online' : '–']);
+  }
+  $('ports').replaceChildren(...list.map(([pic, name, on, text]) => cls(el('div', '', icon(pic), el('b', name), el('span', text)), on ? 'lit' : '')));
+}
+function gauge(name, v) {
+  const color = v == null ? 'var(--muted)' : v >= 90 ? 'var(--bad)' : v >= 75 ? 'var(--warn)' : 'var(--good)', arc = 'M15 66A50 50 0 1 1 105 66';
+  const s = svg('svg', { class: 'gauge', viewBox: '0 -14 120 92', role: 'img', 'aria-label': name + ' ' + (v == null ? 'unknown' : v + '%') });
+  s.append(svg('path', { d: arc, fill: 'none', stroke: 'var(--line)', 'stroke-width': 11, 'stroke-linecap': 'round' }));
+  if (v > 0) s.append(svg('path', { d: arc, pathLength: 100, fill: 'none', stroke: color, 'stroke-width': 11, 'stroke-linecap': 'round', 'stroke-dasharray': Math.min(v, 100) + ' 200' }));
+  s.append(svg('text', { x: 60, y: 60, fill: color }, v == null ? '–' : v + '%')); return el('div', '', cls(el('span', name), 'muted'), s);
+}
+function drawHealth() {
+  const big = (name, v) => el('div', '', cls(el('span', name), 'muted'), cls(el('div', v), 'big')), out = [];
+  for (const r of S.routers) { const d = isOk(r.id) ? state[r.id] : null, short = r.name.split(' ')[0]; if (r.kind === 'openwrt') out.push(gauge(short + ' memory', d?.memory), gauge(short + ' storage', d?.disk)); out.push(big(short + ' running for', d?.uptime == null || d.uptime === '' ? '–' : duration(d.uptime))); }
+  $('health').replaceChildren(...out);
+}
+
+// ---- side menu ----
+const PAGES = [['home', 'Dashboard', 'home'], ['rack', 'Network center', 'rack'], ['flow', 'Data flow', 'flow'], ['devices', 'Devices', 'devices'], ['wifi', 'Wi-Fi', 'wifi'], ['control', 'Controls', 'control'], ['rules', 'Automation', 'clock'], ['stats', 'Statistics', 'stats'], ['speed', 'Speed test', 'speed'], ['alerts', 'Alerts', 'bell'], ['routers', 'Routers', 'router']], menu = {};
+function go(v) {
+  page = v; sessionStorage.setItem('view', v);
+  for (const e of document.querySelectorAll('[data-page]')) e.hidden = !e.dataset.page.split(' ').includes(v);
+  for (const k in menu) if (k === v) menu[k].setAttribute('aria-current', 'page'); else menu[k].removeAttribute('aria-current');
+  $('title').textContent = PAGES.find(p => p[0] === v)[1]; if (S) paint();
+}
+$('brand').append(icon('wifi'), 'My Network');
+for (const [v, name, pic] of PAGES) { const b = menu[v] = btn('', () => go(v)); b.append(icon(pic), name); $('side').append(b); }
+
+function paint() {
+  gather(); drawHeader(); drawRack(); drawGroups(); drawExtras(); drawControls(); drawRules(); drawPorts(); drawHealth(); drawDevices(); drawFlow(); drawWifi(); drawSpeed(); drawEvents(); drawRouters(); loadReport(); if (page === 'stats') drawReport();
+  for (const k in ui) draw(k); if (opened) drawDetails(); if (shown) drawDevice();
+}
+function sync() {                                    // cards and lists follow the routers you added or removed
+  for (const k in ui) if (!R(k)) { ui[k].card.remove(); delete ui[k]; delete history[k]; }
+  for (const r of S.routers) if (!ui[r.id]) makeCard(r.id);
+  const key = JSON.stringify(S.routers.map(r => [r.id, r.name])); if (sync.key === key) return; sync.key = key;
+  for (const [id, first] of [['only', 'All routers'], ['dayOf', null]]) { const old = $(id).value; $(id).replaceChildren(...[...(first ? [['', first]] : []), ...S.routers.map(r => [r.id, r.name])].map(([v, n]) => { const o = el('option', n); o.value = v; return o; })); if ([...$(id).options].some(o => o.value === old)) $(id).value = old; }
+}
+$('close').onclick = () => $('dialog').close(); $('dialog').onclose = () => { opened = null; };
+addEventListener('resize', () => { if (S) { for (const k in ui) draw(k); drawRack(); drawFlow(); drawSpeed(); } });
+
+async function refresh() {
+  const v = ++version; clearTimeout(timer);
+  let s = null; try { const r = await fetch('api/status'); if (r.ok) s = await r.json(); } catch {}
+  if (v !== version) return;
+  if (!s) $('updated').textContent = 'The program is not running'; else {
+    S = s; state = s.status; sync(); const t = Date.now();
+    for (const { id: k } of S.routers) { show(k); const d = state[k]; if (d.state === 'ok' && d.down != null && history[k].at(-1)?.t !== d.t) { history[k].push({ t: d.t, down: d.down, up: d.up }); history[k] = history[k].filter(p => t - p.t <= SPAN); } }
+    paint(); $('updated').textContent = S.routers.some(r => isOk(r.id)) ? 'Live · updated ' + new Date().toLocaleTimeString() : 'Log in to a router to begin';
+    // Windows: saved logins are used by themselves, unless you logged out or the router refused them.
+    if (!S.ha) for (const { id: k } of S.routers) {
+      const u = ui[k], d = state[k];
+      if (d.state !== 'login' || !d.saved || d.saved.bad || u.trying || Date.now() < (u.next || 0) || sessionStorage.getItem('out-' + k)) continue;
+      u.trying = true; u.next = Date.now() + 30000; u.msg.textContent = 'Logging in with the saved login…';
+      post('login', { router: k, saved: true }).catch(() => {}).finally(() => { u.trying = false; refresh(); });
+    }
+  }
+  timer = setTimeout(refresh, document.hidden ? 10000 : ['ping', 'down', 'up'].includes(S?.test.phase) ? 700 : 2000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+go(PAGES.some(p => p[0] === sessionStorage.getItem('view')) ? sessionStorage.getItem('view') : 'home');
+refresh();
+</script>
+</body></html>
