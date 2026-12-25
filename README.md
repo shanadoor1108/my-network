@@ -36,7 +36,7 @@ To **control** a Cudy router, you also need the **Cudy Router** integration from
 
 ## Install
 
-1. Use the **Add to Home Assistant** button at the top of this page, then choose **Add**.
+1. Click the blue **Add app repository to My** button at the top of this page, then follow the steps to add it.
 2. Open **My Network** in the list of apps and choose **Install**. This can take a few minutes.
 3. Turn on **Show in sidebar** and **Start on boot**.
 4. Choose **Start**.
