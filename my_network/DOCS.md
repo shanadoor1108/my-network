@@ -11,10 +11,10 @@
 
 ## Types of router
 
-- **Any other router:** connected devices, new-device alerts and internet status. If UPnP is on in the router, also total speed and data. Data per device is not available.
+- **Any other brand:** connected devices, new-device alerts and internet status. If UPnP is on in the router, also total speed and data. Data per device is not available.
 - **Cudy** on its original firmware (tested on a WR3000 V1.0): everything, including data per device.
 - **OpenWrt** with the LuCI web page (tested with 24.10): everything, including data per device.
-- **Netlink fibre router** (made for the XPON+2GE+1POTS+2WIFI model): fibre signal, total speed and data, LAN ports, and devices with their Wi-Fi signal. Data per device is not available.
+- **Netlink fibre router** (made for the XPON+2GE+1POTS+2WIFI model): fibre signal, total speed and data, each LAN port, devices with their Wi-Fi signal, Wi-Fi on and off, restart, and blocking devices. Data per device is not available.
 
 For Netlink and other routers, the app must be on the same network as the router (the first three numbers of the address must match).
 
@@ -40,13 +40,58 @@ On the **Routers** page, choose **Show card**, then **Copy**. In Home Assistant,
 
 For Netlink, the **Dashboard** shows the fibre signal and a graph of the last 7 days. Closer to 0 is stronger. Below -25 dBm is weak, and below -27 dBm the internet can become slow or stop. You get an alert when it gets weak.
 
+## Block a device
+
+Open a device and choose **Block internet**, or use the **Security** page. It has no internet until you unblock it. The app refuses to block your routers and the computer it runs on.
+
+| Router | What it needs |
+|---|---|
+| **Netlink** | The router's own block list turned on once, see below |
+| **OpenWrt** | Nothing, if it is the router that connects you to the internet. The app adds one firewall rule for each blocked device and removes it when you unblock |
+| **Cudy** | The Cudy Router integration in Home Assistant, with client controls turned on in its options |
+| **TP-Link, Mercusys** | The TP-Link Router integration from HACS, Access Control in blacklist mode on the router, and the **Blocked** switch of the device enabled |
+| **FRITZ!Box, Netgear** | Their Home Assistant integration, with the internet switch of the device enabled |
+
+The app never turns on the Netlink's block list by itself. Turn it on once:
+
+1. While you are at home, open `http://192.168.1.1/secu_macfilter_src.asp` with your router's address and log in.
+2. At **MAC Filtering**, choose **Enable**, and check that the mode is **BlackList**.
+3. Never apply an empty **Whitelist**. The router then locks everybody out until a factory reset.
+
+A phone or tablet can come back under another address when its private Wi-Fi address changes.
+
+## Netlink controls
+
+On the **Controls** page you can restart the router and turn each Wi-Fi band on or off. After a restart, type the code again. If you turn Wi-Fi off for some time, it comes back by itself only while the login to the router is still open.
+
+## Security page
+
+It shows what looks risky on your routers, new devices, blocked devices, and who came and left in the last 24 hours. **Check now** looks for Telnet, FTP, Remote Desktop and screen sharing on your own devices. It is a quick look, not a full security test. The app changes none of these settings by itself.
+
+## Who is home
+
+Open the device of a person, usually a phone, and turn on **Show in Home Assistant if it is home or away**. You get a `device_tracker.my_network_...` that you can use in automations. It says away after 10 minutes without a sign of the device.
+
 ## Controls for other routers
+
+| Brand | Integration in Home Assistant |
+|---|---|
+| TP-Link, Mercusys | TP-Link Router, from HACS |
+| TP-Link Deco | TP-Link Deco, from HACS |
+| ASUS | AsusRouter, from HACS |
+| FRITZ!Box | AVM FRITZ!Box Tools |
+| Netgear | NETGEAR |
+| UniFi | UniFi Network |
+| Huawei 4G/5G | Huawei LTE |
+| MikroTik | Mikrotik Router, from HACS |
+| Xiaomi | Xiaomi MiWiFi, from HACS |
+
 
 If Home Assistant has an integration for your router, its restart button and switches appear on the **Controls** page. If they don't, choose its device on the **Routers** page.
 
 ## Restart when the internet is down
 
-On the **Automation** page, choose the router that is connected to the internet, and after how many minutes it restarts. It is off at first. It restarts at most twice a day and once an hour. The router needs a restart control: OpenWrt has one, and other routers get it from their Home Assistant integration.
+On the **Automation** page, choose the router that is connected to the internet, and after how many minutes it restarts. It is off at first. It restarts at most twice a day and once an hour. The router needs a restart control: OpenWrt and Netlink have one, and other routers get it from their Home Assistant integration.
 
 ## Monthly data
 
@@ -54,7 +99,7 @@ On the **Statistics** page, enter your limit in GB and the day your month starts
 
 ## Cudy controls
 
-Reading a Cudy works by itself. Its switches (Wi-Fi, LED, restart and more) come from the **Cudy Router** integration in HACS, version 1.3.51 or newer. To pause the internet of single devices, turn on client controls in that integration's options.
+Reading a Cudy works by itself. Its switches (Wi-Fi, LED, restart and more) come from the **Cudy Router** integration in HACS, version 1.3.51 or newer. To block the internet of single devices, turn on client controls in that integration's options.
 
 ## Phone alerts
 
@@ -70,7 +115,7 @@ On the **Alerts** page, turn on **Daily summary at**, choose a time and choose *
 |---|---|
 | `cudy_...`, `openwrt_...` | Optional. Routers can also be added in the panel |
 | `notify_new_devices` | Alert when a new device joins |
-| `notify_problems` | Alert when the internet, a router or a watched device goes down |
+| `notify_problems` | Alert when the internet, a router or a watched device goes down, and for security alerts |
 | `notify_service` | The phone that gets the alerts |
 
 ## Privacy

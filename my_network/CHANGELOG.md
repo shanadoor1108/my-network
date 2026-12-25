@@ -1,14 +1,12 @@
 # Changelog
 
-## 0.8.0
+## 0.9.0
 
-- **Data flow** now runs from top to bottom, with the devices in rows: most used, less used, low or idle, and offline
-- The **menu** hides by itself and opens when you point at it. You can also keep it open
-- **Full screen** button on every page
-- **Fibre connection** for Netlink routers: signal, how much room is left, temperature, errors, and a graph of the last 7 days
-- Netlink login: the saved password is filled in, so you type only the code
-- A Netlink that was added as **Any other router** can be switched to the right type
-- **Show routers as devices** in Home Assistant, through MQTT. Off until you turn it on
-- A ready-made **dashboard card** for Home Assistant
-- **Daily summary** alert at a time you choose. Off until you turn it on
-- The speed test counts correctly on a busy computer
+- **Block any device** from the panel, now or every night: on Netlink, on OpenWrt, on Cudy, and on other brands through their Home Assistant integration
+- **Real sockets** of each router in the network center, with two blinking lights, cable speed and data
+- **Red fibre light** for Netlink: it blinks while the fibre is connected
+- **Netlink controls:** Wi-Fi on and off for each band, with a timer, and restart
+- New **Security** page: risky router settings, new and blocked devices, open services at home, and who came and left
+- **Alerts** when safety settings on a router change. You can also turn on alerts for cameras that go offline and for unusual uploads
+- **Who is home** for your Home Assistant automations
+- A list of what to add for the controls of **other brands**, such as TP-Link, ASUS, FRITZ!Box and Netgear

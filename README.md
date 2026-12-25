@@ -1,6 +1,6 @@
 # My Network for Home Assistant
 
-See your home network in one panel, with **any router**. You can see which devices are connected, whether the internet works, and how much data you use. With Cudy and OpenWrt routers you also see the speed of each device, and you can control the router. Netlink fibre routers also show the strength of their fibre signal.
+See your home network in one panel, with **any router**. You can see which devices are connected, whether the internet works, and how much data you use. You can block a device, check your security and control the router. Cudy and OpenWrt also show the speed of each device, and Netlink fibre routers show their fibre signal.
 
 [![Add to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fshanadoor1108%2Fmy-network)
 
@@ -8,7 +8,19 @@ See your home network in one panel, with **any router**. You can see which devic
 
 *All pictures on this page show example devices and example numbers.*
 
-**On this page:** [What you can use it for](#what-you-can-use-it-for) · [Which routers work](#which-routers-work) · [What you need](#what-you-need) · [Install](#install) · [First setup](#first-setup) · [The pages](#the-pages) · [Phone alerts](#phone-alerts) · [Sensors](#sensors-for-home-assistant) · [Updates](#updates) · [Privacy](#privacy-and-safety) · [Problems and answers](#problems-and-answers)
+**On this page:** [What is new](#what-is-new-in-090) · [What you can use it for](#what-you-can-use-it-for) · [Which routers work](#which-routers-work) · [What you need](#what-you-need) · [Install](#install) · [First setup](#first-setup) · [The pages](#the-pages) · [Common jobs](#common-jobs-step-by-step) · [Phone alerts](#phone-alerts) · [Sensors](#sensors-for-home-assistant) · [Updates](#updates) · [Privacy](#privacy-and-safety) · [Problems and answers](#problems-and-answers)
+
+## What is new in 0.9.0
+
+![The fibre and LAN sockets of a Netlink with their lights](images/sockets.png)
+
+- **Real sockets** of each router, with a blue and an orange light, cable speed and data.
+- **Red fibre light** for Netlink. It blinks while the fibre is connected.
+- **Block any device** from the panel, now or every night. See [what your router needs](#block-a-device).
+- **Netlink controls:** restart, and Wi-Fi on and off for each band.
+- **[Security page](#security):** risky settings, new and blocked devices, and who came and left.
+- **Who is home** for your Home Assistant automations.
+- **[Help for other brands](#controls):** which integration gives you the controls.
 
 ## What you can use it for
 
@@ -21,23 +33,27 @@ See your home network in one panel, with **any router**. You can see which devic
 - Get a short summary on your phone every evening.
 - See whether your fibre signal is getting weaker (Netlink).
 - Turn Wi-Fi off at night and on again in the morning.
-- Pause the internet for the kids' devices (Cudy).
+- Block the internet for a device, now or every night.
+- See what looks risky on your network, and who came and left.
 - Check whether slow internet comes from your provider or from your Wi-Fi.
 
 ## Which routers work
 
-| | Any other router | Cudy | OpenWrt | Netlink fibre |
+| | Any other brand | Cudy | OpenWrt | Netlink fibre |
 |---|---|---|---|---|
 | Connected devices and new-device alerts | Yes | Yes | Yes | Yes |
 | Internet status, outages and speed test | Yes | Yes | Yes | Yes |
 | Total speed and data | If UPnP is on | Yes | Yes | Yes |
 | Fibre signal | No | No | No | Yes |
+| Real sockets with two lights each | No | Which devices are on cable | Yes | Yes, and the fibre |
 | Speed and data of each device | No | Yes | Wi-Fi devices | No |
-| Wi-Fi networks and signal | No | Yes | Yes | Signal only |
-| Restart, switches and automations | With a Home Assistant integration | With the Cudy Router integration | Yes | With a Home Assistant integration |
+| Wi-Fi networks and signal | No | Yes | Yes | Yes |
+| Restart, switches and automations | With a Home Assistant integration | With the Cudy Router integration | Yes | Yes |
+| Block a device | With some integrations | With the Cudy Router integration | If it is your main router | Yes |
+| Security check | UPnP only | No | Port forwards and open Wi-Fi | Yes |
 | Router password needed | No | Yes | Yes | Yes, and a code |
 
-**Any other router** means brands like TP-Link, ASUS, Netgear, D-Link, Huawei, ZTE, Tenda, FRITZ!Box, or the box from your internet provider. Every brand locks its details differently, so the app shows what the router shares with every device at home.
+**Any other brand** means routers like TP-Link, ASUS, Netgear, D-Link, Huawei, ZTE, Tenda, FRITZ!Box, or the box from your internet provider. Every brand locks its details differently, so the app shows what the router shares with every device at home.
 
 ![Dashboard with a router of another brand](images/any-router.png)
 
@@ -51,11 +67,11 @@ See your home network in one panel, with **any router**. You can see which devic
 | **For OpenWrt** | The LuCI web page. Tested with OpenWrt 24.10 on a TP-Link RE650 v2 |
 | **For Netlink** | A fibre router that asks for a code at login. Made for the XPON+2GE+1POTS+2WIFI model |
 
-You can use one router or up to 12, in any mix. For the **Netlink** and **Any other router** types, Home Assistant must be on the same network as that router.
+You can use one router or up to 12, in any mix. For the **Netlink** and **Any other brand** types, Home Assistant must be on the same network as that router.
 
 To **control** a Cudy router, you also need the **Cudy Router** integration from HACS, version 1.3.51 or newer. Monitoring works without it.
 
-> This is an early version. Live monitoring was tested with the two routers above. The **Any other router** type was tested on a real Cudy WR3000 without its password, and with a simulated router. The **Netlink** type was tested with saved pages of a real router, and its login with a simulated one. The buttons, automations, phone alerts and MQTT devices were tested with simulated routers and a simulated Home Assistant. Other brands have not been tried yet, so [tell us](https://github.com/shanadoor1108/my-network/issues) how yours works.
+> This is an early version. Live monitoring was tested with the two routers above. The **Any other brand** type was tested on a real Cudy WR3000 without its password, and with a simulated router. The **Netlink** type was tested with saved pages of a real router, and its login with a simulated one. The buttons, Wi-Fi switches, blocking, automations, phone alerts and MQTT devices were tested with simulated routers and a simulated Home Assistant. Other brands have not been tried yet, so [tell us](https://github.com/shanadoor1108/my-network/issues) how yours works.
 
 ## Install
 
@@ -70,7 +86,7 @@ If the button does not work, go to **Settings > Apps > Install app**, open the m
 
 1. Open **My Network** in the side menu and go to **Routers**.
 2. Choose **Find my router**. It fills in the type, name and address. You can also enter them by hand, for example `192.168.1.1`.
-3. Choose **Add router**. **Any other router** is now ready, and its devices appear within a minute.
+3. Choose **Add router**. **Any other brand** is now ready, and its devices appear within a minute.
 4. For Cudy or OpenWrt, go to **Dashboard** and enter the username and password you use on the router's own web page.
 5. Repeat this for each router.
 
@@ -86,7 +102,18 @@ The login is saved. Next time the password is filled in, and you type only the c
 
 ![Netlink login with the code from the router](images/netlink-login.png)
 
-The **Fibre connection** card shows the signal, how much room is left before it is too weak, the temperature and errors, and a graph of the last 7 days. Closer to 0 is stronger. Below -27 dBm the internet can become slow or stop.
+The **Fibre connection** card shows the signal, how much room is left before it is too weak, the temperature and errors, and a graph of the last 7 days. Closer to 0 is stronger.
+
+![Fibre connection card with the red light, signal, temperature and errors](images/fibre.png)
+
+| Signal received | The app says | What to do |
+|---|---|---|
+| Above -8 dBm | Too strong | Ask your provider to check it |
+| -8 to -25 dBm | Good | Nothing |
+| -25 to -27 dBm | Weak | Check that the fibre cable is not bent or loose |
+| Below -27 dBm | Very weak | The internet can become slow or stop. Call your provider |
+
+You also get an alert when the signal stays below -26 dBm.
 
 ![Dashboard with a Netlink fibre router and its fibre connection](images/netlink.png)
 
@@ -100,6 +127,23 @@ The app tries to find out by itself which router is behind which. If it gets thi
 
 The menu on the left shows only its pictures. Point at it to open it, or choose **Keep menu open** at the bottom. **Full screen** at the top of every page is handy for a wall tablet or TV.
 
+| Page | What it is for |
+|---|---|
+| **Dashboard** | Everything important on one page |
+| **Network center** | Each router with its sockets and devices, and their blinking lights |
+| **Data flow** | How data moves from the internet to each device |
+| **Devices** | List of all devices, their settings and groups |
+| **Wi-Fi** | Wi-Fi networks, and devices with a weak signal |
+| **Controls** | Restart, Wi-Fi and other switches |
+| **Automation** | Things that happen at a set time |
+| **Security** | Risks, blocked devices, and who came and left |
+| **Statistics** | Data used by day, by device and this month |
+| **Speed test** | Internet speed, response time and outages |
+| **Alerts** | Everything that happened |
+| **Routers** | Add or remove routers, backup and dashboard card |
+
+![The open menu with all pages](images/menu.png)
+
 ### Hide details
 
 Choose **Hide details** at the top of any page before you share a screenshot. It covers IP and MAC addresses, Wi-Fi names, the text of alerts, and router and device names. Group names stay visible.
@@ -108,17 +152,26 @@ Choose **Hide details** at the top of any page before you share a screenshot. It
 
 ### Network center
 
-Each port is one device and always keeps its place, like on a real network switch.
+At the top of each router are its real sockets, with two lights each: which one has a cable, how fast it is and how much data goes through. On a Netlink, the **red light** is the fibre. It blinks while the fibre is connected and goes dark when the signal is lost.
 
-- **Blue light:** download
-- **Orange light:** upload
-- **Faster blinking:** more data
-- **Green:** connected, but the router does not tell its speed
-- **Dark:** offline
+A Cudy tells which devices are on cable, but not which socket they use. If the number of sockets is wrong, change it on the **Routers** page. Routers of other brands don't share their sockets.
+
+Below the sockets, each box is one device and always keeps its place.
+
+| Light | Meaning |
+|---|---|
+| **Blue** | Download |
+| **Orange** | Upload |
+| **Faster blinking** | More data |
+| **Red** | The fibre is connected (Netlink) |
+| **Green** | Connected, but the router does not tell its speed |
+| **Dark** | Offline, or no cable |
 
 Choose **Enlarge** to show only the network center on the whole screen.
 
-![Network center with one port per device](images/network-center.png)
+![Network center with the sockets of each router and one box per device](images/network-center.png)
+
+![Network center of a Netlink with its red fibre light and LAN sockets](images/netlink-ports.png)
 
 ### Data flow
 
@@ -145,17 +198,50 @@ Click a name to open its settings:
 - Give it your own name and picture.
 - Put it in a group, such as Kids or Cameras.
 - Get an alert when it goes offline, or when it uses more data in a day than you allow.
-- Pause its internet, now or every night.
+- Block its internet, now or every night.
+- Show in Home Assistant whether it is home or away, for example for a phone.
 - See its downloads for the last 14 days.
 - See its address, router, signal and how long it is connected.
 
 ![Settings of one device](images/device.png)
 
-Pausing works for devices on a Cudy router. First turn on client controls in the Cudy Router integration's options.
+### Block a device
+
+Open a device and choose **Block internet**, or use the **Security** page. It has no internet until you unblock it. You can also block a whole group. The app refuses to block your routers and the computer it runs on.
+
+| Router | What it needs |
+|---|---|
+| **Netlink** | The router's own block list turned on once, see below |
+| **OpenWrt** | Nothing, if it is the router that connects you to the internet. The app adds one firewall rule for each blocked device and removes it when you unblock |
+| **Cudy** | The Cudy Router integration in Home Assistant, with client controls turned on in its options |
+| **TP-Link, Mercusys** | The TP-Link Router integration from HACS, Access Control in blacklist mode on the router, and the **Blocked** switch of the device enabled |
+| **FRITZ!Box, Netgear** | Their Home Assistant integration, with the internet switch of the device enabled |
+
+The app never turns on the Netlink's block list by itself. Turn it on once:
+
+1. While you are at home, open `http://192.168.1.1/secu_macfilter_src.asp` with your router's address and log in.
+2. At **MAC Filtering**, choose **Enable**, and check that the mode is **BlackList**.
+3. Never apply an empty **Whitelist**. The router then locks everybody out until a factory reset.
+
+A phone or tablet can come back under another address when its private Wi-Fi address changes.
+
+### Security
+
+![Security page with things to check, blocked devices and who came and left](images/security.png)
+
+- **Things to check:** remote access from the internet, a low firewall, UPnP, DMZ, port forwards and Wi-Fi without a password, as far as your router shows them. New devices are listed too.
+- **Block a device**, and see which ones are blocked.
+- **Open services at home:** choose **Check now** to look for Telnet, FTP, Remote Desktop and screen sharing on your own devices.
+- **Who came and left** in the last 24 hours.
+- **Watch for me:** alerts when safety settings on a router change, when a camera goes offline, or when a device uploads a lot.
+
+This is a quick look, not a full security test. The app tells you what to change, but changes none of these settings by itself.
 
 ### Wi-Fi
 
-All Wi-Fi networks with their band and channel, and a list of devices with a weak signal. You can turn a Cudy's Wi-Fi off for 30 minutes to 8 hours, and it comes back by itself.
+All Wi-Fi networks with their band and channel, and a list of devices with a weak signal. You can turn the Wi-Fi of a Cudy or Netlink off for 30 minutes to 8 hours, and it comes back by itself. On a Netlink this works only while the login to the router is still open.
+
+![Wi-Fi networks with their switches, and devices with a weak signal](images/wifi.png)
 
 ### Controls
 
@@ -163,9 +249,28 @@ All Wi-Fi networks with their band and channel, and a list of devices with a wea
 |---|---|
 | **Cudy** | Restart it, switch each Wi-Fi band, and use the other switches, choices and buttons the Cudy Router integration offers for your model |
 | **OpenWrt** | Restart it, switch each Wi-Fi band, and restart only the Wi-Fi |
-| **Any other router** | Use the restart button and switches of its Home Assistant integration, if there is one |
+| **Netlink** | Restart it, switch each Wi-Fi band, and block devices. After a restart, type its code again |
+| **Any other brand** | Use the restart button and switches of its Home Assistant integration, if there is one |
+
+For other brands, add the integration in Home Assistant. Its controls then show up by themselves:
+
+| Brand | Integration in Home Assistant |
+|---|---|
+| TP-Link, Mercusys | TP-Link Router, from HACS |
+| TP-Link Deco | TP-Link Deco, from HACS |
+| ASUS | AsusRouter, from HACS |
+| FRITZ!Box | AVM FRITZ!Box Tools |
+| Netgear | NETGEAR |
+| UniFi | UniFi Network |
+| Huawei 4G/5G | Huawei LTE |
+| MikroTik | Mikrotik Router, from HACS |
+| Xiaomi | Xiaomi MiWiFi, from HACS |
+
+A router without an integration can be watched, but not controlled.
 
 If an OpenWrt router receives your internet over Wi-Fi, that band is locked so you can't cut yourself off by accident. If an OpenWrt Wi-Fi change doesn't work, the router goes back to the old setting.
+
+![Controls for a Netlink router and the list for other brands](images/netlink-controls.png)
 
 ![Controls for a Cudy and an OpenWrt router](images/controls.png)
 
@@ -205,7 +310,38 @@ A list of everything that happened, such as new devices, outages and automations
 
 The same pages also fit a phone screen in the Home Assistant app.
 
-<img src="images/phone.png" alt="Network center on a phone" width="300">
+<img src="images/phone.png" alt="Network center on a phone" width="260"> <img src="images/phone-netlink.png" alt="Network center of a Netlink on a phone" width="260"> <img src="images/phone-security.png" alt="Security page on a phone" width="260">
+
+## Common jobs, step by step
+
+**Block a device**
+
+1. Open **Security**.
+2. Under **Block a device**, choose the device, then **Block**.
+3. To give it internet again, choose **Unblock** next to its name.
+
+**No internet for a child's tablet at night**
+
+1. Open **Devices** and click the tablet.
+2. Turn on **Block its internet every night** and set the two times.
+3. Choose **Save**.
+
+**Restart a router every week**
+
+1. Open **Automation**.
+2. Choose the restart of your router, the time and the day.
+3. Choose **Add automation**.
+
+**Find out who uses all the internet** (Cudy and OpenWrt)
+
+1. Open **Data flow**. The devices that used the most today are in the first row.
+2. For more days, open **Statistics** and choose **7 days** or **30 days**.
+
+**Get an alert when a camera stops working**
+
+1. Open **Security**.
+2. Under **Watch for me**, turn on **Alert me when a camera goes offline**.
+3. For alerts on your phone, set up [Phone alerts](#phone-alerts).
 
 ## Phone alerts
 
@@ -214,7 +350,7 @@ The same pages also fit a phone screen in the Home Assistant app.
 3. In `notify_service`, enter your phone's notify name, for example `mobile_app_my_phone`.
 4. Save, then restart My Network.
 
-A new-device alert has two buttons: **Trust** and **Pause internet**.
+A new-device alert has two buttons: **Trust** and **Block internet**.
 
 ## Sensors for Home Assistant
 
@@ -239,6 +375,8 @@ Each router also has its own sensors. Search for `my_network` in **Settings > To
 | `sensor.my_network_ROUTER_devices` | Number of connected devices |
 | `sensor.my_network_ROUTER_memory` | Memory used (OpenWrt) |
 | `sensor.my_network_ROUTER_fibre_signal` | Fibre signal (Netlink) |
+
+**Who is home:** turn on **Show in Home Assistant if it is home or away** for a phone, and you get a `device_tracker.my_network_...` for your automations. It says away after 10 minutes without a sign of the phone.
 
 ### Routers as devices in Home Assistant
 
@@ -273,7 +411,7 @@ Before you **remove** the app, choose **Save backup** on the **Routers** page. R
 - The app contacts the internet only to check the connection (1.1.1.1 and 8.8.8.8) and to run speed tests and find your public IP (Cloudflare).
 - The app accepts only routers on your home network.
 - Netlink remembers a login by address, not by browser. While My Network is logged in, other programs on the same Home Assistant could also open the router's pages.
-- For the **Netlink** and **Any other router** types, the app sends a tiny packet to each address on your home network about every 45 seconds, to see who is there.
+- For the **Netlink** and **Any other brand** types, the app sends a tiny packet to each address on your home network about every 45 seconds, to see who is there.
 - The app runs on the host network, which it needs to see your devices. Its page still opens only through Home Assistant.
 - The file from **Save backup** does not contain passwords.
 
@@ -286,13 +424,15 @@ Before you **remove** the app, choose **Save backup** on the **Routers** page. R
 | Netlink asks for its code again | The router ended the login. Type the new code on the **Dashboard** |
 | Netlink does not accept the code | Choose **New code** and type it exactly, with capital and small letters. Also check the username and password |
 | No total speed | Turn on UPnP in the router's settings. UPnP also lets devices at home open ports, so leave it off if you don't want that |
-| No devices on **Any other router** | Home Assistant must be on the same network as the router |
+| No devices on **Any other brand** | Home Assistant must be on the same network as the router |
 | Several devices show as one | Some Wi-Fi extenders hide the devices behind them |
 | No Cudy controls | Install the Cudy Router integration, version 1.3.51 or newer. If you have more than one Cudy, choose the right one on the **Routers** page |
-| No **Pause internet** button | Turn on client controls in the Cudy Router integration's options |
+| No **Block internet** button | Open the device. The reason and what to do are shown there |
+| A blocked device still works | It may have changed its private Wi-Fi address, or be using mobile data. Open connections can last a little longer |
+| Netlink Wi-Fi did not come back by itself | The router ended the login. Type the code again on the **Dashboard**, or turn the Wi-Fi on at the router |
 | A device shows an address instead of a name | Click it and enter your own name |
 | **Show routers as devices** does not turn on | Install the Mosquitto broker app and add the MQTT integration first |
 | No phone alerts | Check the name in `notify_service`, then restart My Network |
 | The app does not start | Open its **Log** tab, and [report the problem](https://github.com/shanadoor1108/my-network/issues) with that text. Remove anything private first |
 
-My Network is an independent project. It is not made or supported by Cudy, TP-Link, OpenWrt or Home Assistant.
+My Network is an independent project. It is not made or supported by any router brand or by Home Assistant.

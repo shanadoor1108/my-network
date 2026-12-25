@@ -82,6 +82,17 @@
   .port.live .jack { border-color:var(--glow); box-shadow:0 0 10px -1px var(--glow); }
   .port b, .port span.s { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.3; } .port b { font-size:.8rem; font-weight:600; } .port span.s { font-size:.72rem; color:var(--muted); font-variant-numeric:tabular-nums; }
   .port.dark { opacity:.5; } .port.dark .jack { color:var(--off); }
+  .jacks { display:flex; flex-wrap:wrap; align-items:flex-start; gap:10px 12px; padding-bottom:12px; margin-bottom:12px; border-bottom:1px solid #333339; } .unit > div { min-width:0; }
+  .jk { width:78px; text-align:center; } .jk .leds { display:flex; justify-content:space-between; width:46px; margin:0 auto 4px; } .jk .led { width:9px; height:9px; border-radius:50%; }
+  .jk .hole { display:grid; place-items:center; width:46px; height:40px; margin:0 auto 5px; background:#050506; border:1px solid #3d3d45; border-radius:5px; color:var(--off); } .jk .hole .icon { width:32px; height:32px; stroke-width:1.2; }
+  .jk.on .hole { color:#d5d5db; border-color:#66666f; } .jk.on .led.idle { opacity:.7; }
+  .jk b, .jk span.s { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.3; } .jk b { font-size:.8rem; font-weight:600; } .jk span.s { font-size:.72rem; color:var(--muted); font-variant-numeric:tabular-nums; }
+  /* Fibre: a red light, like the laser in the socket. It blinks while the line works. */
+  .laser { width:15px; height:15px; border-radius:50%; background:#3a1519; } .on .laser { background:#ff2b3d; box-shadow:0 0 12px 2px #ff2b3d; } .on .laser.slow { animation:r1 2.4s steps(1) infinite; } .on .laser.mid { animation:r1 1.6s steps(1) infinite; } .on .laser.fast { animation:r1 .9s steps(1) infinite; }
+  @keyframes r1 { 0%,55%,100% { opacity:1; } 30%,80% { opacity:.3; box-shadow:none; } }
+  .jk.fibre .hole { border-color:#5a2a30; } .jk.fibre.on b + .s { color:var(--good); } .jk.fibre:not(.on) b + .s { color:var(--bad); }
+  .jacks p { align-self:center; flex:1 1 180px; }
+  .guide { margin:0; padding:0; list-style:none; } .guide li { padding:8px 0; border-bottom:1px solid var(--line); } .guide li:last-child { border:0; } .guide .mine b::after { content:" (yours)"; color:var(--good); font-weight:400; }
   #rackCard:fullscreen { overflow:auto; border:0; border-radius:0; background:var(--bg); padding:20px; }
   .hist { display:flex; align-items:flex-end; gap:3px; height:84px; } .hist div { flex:1; min-width:0; background:var(--down); border-radius:3px 3px 0 0; min-height:2px; } .hist .none { background:var(--line); }
   .strip { width:100%; height:18px; display:block; background:var(--soft); border-radius:4px; }
@@ -131,7 +142,7 @@
   .total { font-size:2rem; font-weight:700; line-height:1.15; font-variant-numeric:tabular-nums; }
   /* Hide details: addresses, Wi-Fi names and your own names are covered, for screenshots */
   .hiding :is(.priv,.own,#vName,#aAddr) { color:transparent !important; background:var(--line) !important; border-radius:5px; user-select:none; } .hiding :is(#vName,#aAddr)::placeholder { color:transparent; }
-  @media (prefers-reduced-motion:reduce) { .side { transition:none; } .led, .flow { animation:none !important; } }
+  @media (prefers-reduced-motion:reduce) { .side { transition:none; } .led, .laser, .flow { animation:none !important; } }
   @media (max-width:1000px) {
     main { grid-template-columns:minmax(0,1fr); padding:14px 12px 28px; }
     .app, .pinned .app { grid-template-columns:minmax(0,1fr); } .side, .side:is(:hover,:has(:focus-visible)), .pinned .side { width:auto; box-shadow:none; overflow:auto; } #pin { display:none; } .side .lab { opacity:1; } .side { position:static; height:auto; flex-direction:row; border-right:0; border-bottom:1px solid var(--line); padding:8px 10px; }
@@ -150,7 +161,7 @@
     <div class="end"><p class="muted" id="updated" role="status">Loading…</p><button type="button" id="fullPage">Full screen</button><button type="button" id="hide" aria-pressed="false" title="Covers addresses, Wi-Fi names and device names, so you can share a screenshot">Hide details</button></div>
   </header>
   <section class="card wide" data-page="home rack" id="rackCard">
-    <div class="top"><div><h2>Network center</h2><p class="muted">Each port is one device and keeps its place. <span class="row" style="display:inline-flex;gap:4px 12px"><span><i class="key" style="background:var(--down)"></i>Download</span><span><i class="key" style="background:var(--up)"></i>Upload</span><span>Faster blinking: more data</span><span id="green" hidden>Green: connected, speed not known</span><span>Dark: offline</span></span></p></div><div class="row"><button type="button" id="addHere">Add router</button><button type="button" id="full">Enlarge</button></div></div>
+    <div class="top"><div><h2>Network center</h2><p class="muted">Each box is one device and keeps its place. Above them are the real sockets of the router, if it reports them. <span class="row" style="display:inline-flex;gap:4px 12px"><span><i class="key" style="background:var(--down)"></i>Download</span><span><i class="key" style="background:var(--up)"></i>Upload</span><span>Faster blinking: more data</span><span id="green" hidden>Green: connected, speed not known</span><span>Red: fibre</span><span>Dark: offline</span></span></p></div><div class="row"><button type="button" id="addHere">Add router</button><button type="button" id="full">Enlarge</button></div></div>
     <div class="rack" id="rack"></div>
   </section>
   <section class="card" data-page="home"><div class="top"><h2>Connections</h2></div><div class="ports" id="ports"></div></section>
@@ -186,15 +197,21 @@
   <section class="card wide" data-page="speed" id="linkCard"><div class="top"><div><h2>Wi-Fi link that brings in your internet</h2><p class="muted" id="linkNote"></p></div><select id="linkOf" aria-label="Router" hidden></select></div><div class="tiles" id="linkTiles" style="margin-top:0"></div><h3>Signal, last 24 hours</h3><div class="plot" id="linkPlot" role="img" aria-label="Signal over the last 24 hours"></div></section>
   <section class="card wide" data-page="speed"><div class="top"><h2>Earlier tests</h2><form id="auto" class="row"><label class="keep" style="margin:0"><input type="checkbox" id="aOn"> Test every night at</label><input type="time" id="aTime" aria-label="Time of the nightly test" required><button>Save</button></form></div><p class="row muted"><span><i class="key" style="background:var(--down)"></i>Download</span><span><i class="key" style="background:var(--up)"></i>Upload</span></p><div class="plot" id="tPlot" role="img" aria-label="Speed test results over time, also listed below"></div><div class="scroll"><table><thead><tr><th>Time</th><th>Download</th><th>Upload</th><th>Response time</th><th>Variation</th></tr></thead><tbody id="tList"></tbody></table></div></section>
   <div id="controls" data-page="control" style="display:contents"></div>
+  <section class="card wide" data-page="control"><div class="top"><div><h2>Controls for your router’s brand</h2><p class="muted">Cudy, OpenWrt and Netlink are built in. For other brands, add the integration in Home Assistant. Its switches then show here by themselves. A router without one can be watched, but not controlled.</p></div></div><ul class="guide" id="guide"></ul></section>
   <section class="card wide" data-page="rules"><div class="top"><div><h2>Add an automation</h2><p class="muted" id="rNote"></p></div></div>
     <form id="rule"><div class="two"><div><label for="rWhat">Do this</label><select id="rWhat"></select></div><div><label for="rTime">At</label><input type="time" id="rTime" value="04:00" required></div></div><div class="days" id="rDays" role="group" aria-label="Days" style="margin-bottom:14px"></div><button class="main">Add automation</button></form></section>
   <section class="card wide" data-page="rules"><div class="top"><div><h2>Restart when the internet is down</h2><p class="muted">Restarts the router if the internet stays down. At most twice a day and once an hour.</p></div></div>
     <form id="heal"><div class="two"><div><label for="hRouter">Router</label><select id="hRouter"></select></div><div><label for="hWait">After this many minutes</label><input id="hWait" type="number" min="5" max="120" step="1" required></div></div><label class="keep"><input type="checkbox" id="hOn"> Turn this on</label><p class="muted" id="hNote" style="margin-bottom:10px"></p><button>Save</button></form></section>
   <section class="card wide" data-page="rules"><div class="top"><h2>Your automations</h2></div><ul class="nets" id="ruleList"></ul></section>
+  <section class="card wide" data-page="security"><div class="top"><div><h2>Things to check</h2><p class="muted" id="sNote"></p></div><span id="sState"></span></div><ul class="nets" id="sList"></ul></section>
+  <section class="card" data-page="security"><div class="top"><div><h2>Block a device</h2><p class="muted">A blocked device has no internet until you unblock it.</p></div></div><form id="bForm" class="row"><select id="bPick" aria-label="Device to block" style="flex:1 1 180px"></select><button class="risk">Block</button></form><p class="muted" id="bNote" style="margin:8px 0"></p><ul class="nets" id="bList"></ul></section>
+  <section class="card" data-page="security"><div class="top"><div><h2>Open services at home</h2><p class="muted">Looks for Telnet, FTP, Remote Desktop and screen sharing on your own devices. Cameras with these are easy to break into.</p></div><button type="button" id="oGo">Check now</button></div><p class="muted" id="oNote"></p><ul class="nets" id="oList"></ul></section>
+  <section class="card" data-page="security"><div class="top"><h2>Watch for me</h2></div><form id="guard"><label class="keep"><input type="checkbox" id="gChange"> Alert me when safety settings on a router change</label><label class="keep"><input type="checkbox" id="gCam"> Alert me when a camera goes offline</label><label for="gUp" style="margin-top:12px">Alert me when a device uploads more than this in an hour (GB, 0 = off)</label><div class="row"><input id="gUp" type="number" min="0" max="10000" step="0.5" style="width:110px"><button>Save</button></div><p class="muted" id="gWhat" style="margin-top:10px"></p></form></section>
+  <section class="card" data-page="security"><div class="top"><div><h2>Who came and left</h2><p class="muted">Last 24 hours, while this program was running</p></div></div><ul class="nets short" id="tLine" style="max-height:420px"></ul></section>
   <section class="card wide" data-page="alerts"><div class="top"><div><h2>Alerts</h2><p class="muted" id="evNote"></p></div><div class="row" style="gap:8px 20px"><form id="daily" class="row"><label class="keep" style="margin:0"><input type="checkbox" id="dOn"> Daily summary at</label><input type="time" id="dTime" aria-label="Time of the daily summary" required><button>Save</button></form><label class="keep" style="margin:0"><input type="checkbox" id="week"> Weekly report on Monday at 9:00</label></div></div><ul class="nets" id="events"></ul></section>
   <section class="card" data-page="routers"><div class="top"><h2>Your routers</h2></div><ul class="nets" id="list"></ul></section>
   <section class="card" data-page="routers"><div class="top"><h2>Add a router</h2></div>
-    <p style="margin-bottom:12px"><button type="button" id="aFind">Find my router</button></p><form id="add"><div class="two"><div><label for="aKind">Type</label><select id="aKind"><option value="other">Any other router (no password)</option><option value="cudy">Cudy (original firmware)</option><option value="openwrt">OpenWrt</option><option value="netlink">Netlink fibre router (asks for a code)</option></select></div><div><label for="aName">Name</label><input id="aName" maxlength="40" placeholder="Upstairs router"></div><div><label for="aAddr">Address</label><input id="aAddr" required placeholder="192.168.1.1" inputmode="decimal"></div></div><button class="main">Add router</button></form><p class="muted" style="margin-top:12px"><b>Any other router</b> shows connected devices, internet status and, if UPnP is on, the total speed. <b>Cudy</b> and <b>OpenWrt</b> also show each device’s speed, and need a login that you enter on the Dashboard. <b>Netlink</b> shows the fibre signal, total speed and Wi-Fi signal. You type the code its login page asks for. You can add up to 12 routers.</p></section>
+    <p style="margin-bottom:12px"><button type="button" id="aFind">Find my router</button></p><form id="add"><div class="two"><div><label for="aKind">Type</label><select id="aKind"><option value="other">Any other brand: TP-Link, ASUS, Netgear, D-Link… (no password)</option><option value="cudy">Cudy (original firmware)</option><option value="openwrt">OpenWrt</option><option value="netlink">Netlink fibre router (asks for a code)</option></select></div><div><label for="aName">Name</label><input id="aName" maxlength="40" placeholder="Upstairs router"></div><div><label for="aAddr">Address</label><input id="aAddr" required placeholder="192.168.1.1" inputmode="decimal"></div></div><button class="main">Add router</button></form><p class="muted" style="margin-top:12px"><b>Any other brand</b> shows connected devices, internet status and, if UPnP is on, the total speed. Its controls come from Home Assistant, see the Controls page. <b>Cudy</b> and <b>OpenWrt</b> also show each device’s speed, and need a login that you enter on the Dashboard. <b>Netlink</b> shows the fibre signal, each LAN port, total speed and Wi-Fi signal, and has controls. You type the code its login page asks for. You can add up to 12 routers.</p></section>
   <section class="card wide" data-page="routers" id="haCard"><div class="top"><h2>Home Assistant</h2></div><ul class="nets" id="haList"></ul></section>
   <section class="card wide" data-page="routers"><div class="top"><h2>Backup</h2></div><p class="muted" style="margin-bottom:12px">Saves your routers, device names, settings and history to a file. Passwords are never included.</p><div class="row"><button type="button" id="bSave">Save backup</button><button type="button" id="bLoad">Restore backup</button><input type="file" id="bFile" accept=".json,application/json" hidden></div></section>
 </main></div>
@@ -233,7 +250,8 @@
   <div class="two"><div><label for="vName">Your name for it</label><input id="vName" maxlength="40"></div><div><label for="vType">Picture</label><select id="vType"></select></div><div><label for="vLimit">Alert me above this much data a day (GB, 0 = off)</label><input id="vLimit" type="number" min="0" max="100000" step="0.5"></div><div><label for="vGroup">Group</label><input id="vGroup" maxlength="40" list="gList" placeholder="Kids, Cameras, Guests…"><datalist id="gList"></datalist></div><div><label for="vVia">Connected through</label><select id="vVia"></select></div></div>
   <label class="keep"><input type="checkbox" id="vTrust"> I know this device</label>
   <label class="keep"><input type="checkbox" id="vWatch"> Alert me when it goes offline</label>
-  <div id="vHa"><label class="keep"><input type="checkbox" id="vSched"> Pause its internet every night</label><div class="two" id="vTimes"><div><label for="vFrom">From</label><input id="vFrom" type="time"></div><div><label for="vTo">Until</label><input id="vTo" type="time"></div></div></div>
+  <label class="keep" id="vHomeBox"><input type="checkbox" id="vHome"> Show in Home Assistant if it is home or away</label>
+  <div id="vHa"><label class="keep"><input type="checkbox" id="vSched"> Block its internet every night</label><div class="two" id="vTimes"><div><label for="vFrom">From</label><input id="vFrom" type="time"></div><div><label for="vTo">Until</label><input id="vTo" type="time"></div></div></div>
   <p class="muted" id="vNote" style="margin-bottom:12px"></p>
   <div class="row" style="margin-bottom:18px"><button class="main">Save</button><button type="button" id="vPause"></button></div>
   <h3>Downloaded, last 14 days</h3><div class="hist" id="vDays"></div><p class="row muted" style="justify-content:space-between"><span id="vFirst"></span><span>Today</span></p>
@@ -326,7 +344,7 @@ function ask(title, text, yes, pick) {
   return new Promise(done => { let v = null; $('kYes').onclick = () => { v = { minutes: +$('kTime').value }; $('ask').close(); }; $('kNo').onclick = () => $('ask').close(); $('ask').onclose = () => done(v); $('ask').showModal(); $('kNo').focus(); });
 }
 
-async function restart(key, b) { const r = R(key), below = S.routers.some(x => x.parent === key); if (await ask(`Restart ${r.name}?`, below ? 'Your whole home loses the internet for a few minutes, because it goes through this router.' : 'Everything connected to it goes offline for a few minutes.', 'Restart')) act(b, { action: 'reboot', router: key }, 'control', 'Restarting. It will be back in a few minutes.'); }
+async function restart(key, b) { const r = R(key), below = S.routers.some(x => x.parent === key); if (await ask(`Restart ${r.name}?`, (below ? 'Your whole home loses the internet for a few minutes, because it goes through this router.' : 'Everything connected to it goes offline for a few minutes.') + (r.kind === 'netlink' ? ' After that, you must type its login code here again.' : ''), 'Restart')) act(b, { action: 'reboot', router: key }, 'control', 'Restarting. It will be back in a few minutes.'); }
 // ---- controls ----
 function toggle(name, on, change, key) { const b = btn('', () => change(b), 'toggle'); b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', !!on); b.setAttribute('aria-label', name); b.dataset.key = key; return b; }
 const entry = (pic, name, sub, ...more) => el('li', '', icon(pic), el('div', '', el('b', name), sub ? el('br') : null, sub ? cls(el('span', sub), 'muted') : null), ...more);
@@ -338,7 +356,7 @@ function drawControls() {
     const d = state[r.id], ok = isOk(r.id), list = cls(el('ul'), 'nets'), c = cls(el('section'), 'card'), k = x => r.id + x;
     const go2 = (body, good) => b => act(b, { router: r.id, ...body }, 'control', good).then(() => { controlKey = ''; drawControls(); });
     c.append(cls(el('div', '', cls(el('div', '', cls(el('span', '', icon(r.kind === 'openwrt' ? 'extender' : 'router')), 'badge'), el('div', '', el('h2', r.name), cls(el('p', (KIND[r.kind]) + ' · ' + r.address), 'muted'))), 'who'), ok ? light('good', 'Online') : light('warn', 'Not connected')), 'top'), list);
-    if (ok && r.reboot) { const b = btn('Restart now', () => restart(r.id, b), 'risk'); b.dataset.key = k('boot'); list.append(entry('router', 'Restart router', 'Offline for a few minutes', btn('Set a time', () => { go('rules'); $('rWhat').value = JSON.stringify({ action: 'reboot', router: r.id }); $('rTime').focus(); }), b)); }
+    if (ok && r.reboot) { const b = btn('Restart now', () => restart(r.id, b), 'risk'); b.dataset.key = k('boot'); list.append(entry('router', 'Restart router', r.kind === 'netlink' ? 'Offline for a few minutes. Then type its code again' : 'Offline for a few minutes', btn('Set a time', () => { go('rules'); $('rWhat').value = JSON.stringify({ action: 'reboot', router: r.id }); $('rTime').focus(); }), b)); }
     if (r.kind === 'openwrt') {
       if (!ok) list.append(cls(el('li', d.message || 'Log in to this router on the Dashboard.'), 'muted'));
       else {
@@ -347,19 +365,24 @@ function drawControls() {
       }
       return c;
     }
-    if (!S.ha) { list.append(cls(el('li', plain(r) ? 'Controls for this router work in the Home Assistant app, if Home Assistant has an integration for it.' : 'The Cudy’s switches work in the Home Assistant app, through its Cudy integration.'), 'muted')); return c; }
+    const net = r.kind === 'netlink'; if (net) list.append(entry('vpn', 'Block devices', ok ? all.some(x => x.router === r.id && x.paused != null) ? 'Open a device, or use the Security page' : r.noBlock : d.message || 'Log in to this router on the Dashboard first', btn('Security', () => go('security'))));
+    if (!S.ha && !net) { list.append(cls(el('li', plain(r) ? 'Controls for this router work in the Home Assistant app, if Home Assistant has an integration for it. See the list below.' : 'The Cudy’s switches work in the Home Assistant app, through its Cudy integration.'), 'muted')); return c; }
     for (const [b, st] of Object.entries(r.wifi)) if (st) { const w = { band: b, name: d.wifi?.find(x => x.band === b)?.name || b }, job = S.jobs.find(j => j.router === r.id && j.band === b); list.append(entry('wifi', b + ' Wi-Fi', job ? 'Back on at ' + seen(job.at) : '', toggle(b + ' Wi-Fi', st === 'on', x => flip(x, r, w, st !== 'on'), k(b)))); }
     // Everything else the Cudy integration offers for this router
     const items = r.items.filter(x => x.kind === 'button' ? x.state !== 'unavailable' : !['unavailable', 'unknown'].includes(x.state)), careful = x => /wisp|vpn|wi-?fi|network|smart connect|mode|channel|reset|restart|reboot/i.test(x.name), sure = (x, what) => careful(x) ? ask(what, /wisp/i.test(x.name) ? 'WISP changes how the Cudy gets its internet. You can lose the internet until you change it back.' : 'Devices can lose their connection for a moment.', 'Change') : true;
     for (const x of items.filter(x => x.kind === 'switch')) list.append(entry('control', x.name, '', toggle(x.name, x.state === 'on', async b => { if (await sure(x, `Turn ${x.state === 'on' ? 'off' : 'on'} ${x.name}?`)) go2({ action: 'entity', id: x.id, value: x.state !== 'on' }, x.name + ' is ' + (x.state === 'on' ? 'off' : 'on'))(b); }, k(x.id))));
     for (const x of items.filter(x => x.kind === 'select')) { const p = el('select'); p.setAttribute('aria-label', x.name); p.dataset.key = k(x.id); for (const v of x.options) { const o = el('option', v); o.value = v; p.append(o); } p.value = x.state; p.onchange = async () => { const v = p.value; p.blur(); if (await sure(x, `Change ${x.name} to ${v}?`)) go2({ action: 'entity', id: x.id, value: v }, x.name + ': ' + v)(p); else p.value = x.state; }; list.append(entry('control', x.name, '', p)); }
     for (const x of items.filter(x => x.kind === 'button')) { const b = btn('Run', async () => { if (await ask(x.name + '?', 'This runs once on ' + r.name + '.', 'Run')) go2({ action: 'entity', id: x.id }, 'Done')(b); }); b.dataset.key = k(x.id); list.append(entry('control', x.name, '', b)); }
-    if (plain(r)) { if (!items.length && !r.reboot) list.append(cls(el('li', 'No controls yet. If Home Assistant has an integration for your router, add it there. If its controls still don’t show here, choose its device on the Routers page.'), 'muted')); }
+    if (plain(r)) { if (!net && !items.length && !r.reboot) list.append(cls(el('li', 'No controls yet. Add the integration for your router’s brand in Home Assistant, see the list below. If its controls still don’t show here, choose its device on the Routers page.'), 'muted')); }
     else if (!Object.keys(r.wifi).length) list.append(cls(el('li', S.controlError || 'No switches found. Check the Cudy integration in Home Assistant, then choose its device on the Routers page.'), 'muted'));
     return c;
   }));
 }
 
+// How other brands get controls: the integration to add in Home Assistant.
+const BRANDS = [['TP-Link, Mercusys', /tp-?link|mercusys|archer/i, 'TP-Link Router, from HACS', 'Wi-Fi on and off, restart, block devices (turn on Access Control in blacklist mode on the router, then enable the Blocked switch of each device)'], ['TP-Link Deco', /deco/i, 'TP-Link Deco, from HACS', 'Restart, guest Wi-Fi'], ['ASUS', /asus/i, 'AsusRouter, from HACS', 'Wi-Fi, restart and more'], ['FRITZ!Box', /fritz|avm/i, 'AVM FRITZ!Box Tools', 'Wi-Fi, restart, internet access for each device'], ['Netgear', /netgear|orbi|nighthawk/i, 'NETGEAR', 'Restart, allow or block each device'],
+  ['UniFi', /unifi|ubiquiti/i, 'UniFi Network', 'Restart, Wi-Fi'], ['Huawei 4G/5G', /huawei/i, 'Huawei LTE', 'Restart, mobile data'], ['MikroTik', /mikrotik/i, 'Mikrotik Router, from HACS', 'Ports, rules, restart'], ['Xiaomi', /xiaomi|miwifi|redmi/i, 'Xiaomi MiWiFi, from HACS', 'Wi-Fi, restart']];
+function drawGuide() { if (page !== 'control') return; const mine = S.routers.map(r => r.real + ' ' + (state[r.id].details || []).filter(g => g.title === 'Router').flatMap(g => g.items.map(i => i[1])).join(' ')).join(' | '), key = mine; if (drawGuide.key === key) return; drawGuide.key = key; $('guide').replaceChildren(...[...BRANDS].sort((a, b) => b[1].test(mine) - a[1].test(mine)).map(([name, re, what, does]) => cls(el('li', '', el('b', name), cls(el('div', what + '. ' + does), 'muted')), re.test(mine) ? 'mine' : ''))); }
 // ---- automation ----
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 for (const i of [1, 2, 3, 4, 5, 6, 0]) { const c = el('input'); c.type = 'checkbox'; c.value = i; c.checked = true; $('rDays').append(el('label', '', c, el('span', DAYS[i]))); }
@@ -368,14 +391,14 @@ function jobs() {                                    // [group, text, body]
   for (const r of S.routers) {
     const d = state[r.id], add = (text, body) => out.push([r.name, text, { ...body, router: r.id }]);
     if (r.kind === 'openwrt') { add('Restart ' + r.name, { action: 'reboot' }); add('Restart Wi-Fi on ' + r.name, { action: 'restartwifi' }); for (const x of d.sets || []) if (!x.uplink && d.can?.radio) for (const on of [false, true]) add(`Turn ${on ? 'on' : 'off'} ${x.band} Wi-Fi`, { action: 'radio', radio: x.id, on }); }
-    else if (S.ha) { if (r.kind === 'cudy' || r.reboot) add('Restart ' + r.name, { action: 'reboot' }); for (const b of Object.keys(r.wifi)) for (const on of [false, true]) add(`Turn ${on ? 'on' : 'off'} ${b} Wi-Fi`, { action: 'wifi', band: b, on }); for (const x of r.items.filter(x => x.kind === 'switch')) for (const value of [false, true]) add(`Turn ${value ? 'on' : 'off'} ${x.name}`, { action: 'entity', id: x.id, value, name: x.name }); }
+    else if (S.ha || r.kind === 'netlink') { if (['cudy', 'netlink'].includes(r.kind) || r.reboot) add('Restart ' + r.name, { action: 'reboot' }); for (const b of Object.keys(r.wifi)) for (const on of [false, true]) add(`Turn ${on ? 'on' : 'off'} ${b} Wi-Fi`, { action: 'wifi', band: b, on }); for (const x of r.items.filter(x => x.kind === 'switch')) for (const value of [false, true]) add(`Turn ${value ? 'on' : 'off'} ${x.name}`, { action: 'entity', id: x.id, value, name: x.name }); }
   }
-  if (S.ha) for (const g of [...new Set(all.map(d => d.group).filter(Boolean))].sort()) { out.push(['Groups', 'Pause internet for ' + g, { action: 'group', group: g, on: true }], ['Groups', 'Give internet back to ' + g, { action: 'group', group: g, on: false }]); }
+  for (const g of [...new Set(all.filter(d => S.ha || d.paused != null).map(d => d.group).filter(Boolean))].sort()) { out.push(['Groups', 'Block internet for ' + g, { action: 'group', group: g, on: true }], ['Groups', 'Unblock ' + g, { action: 'group', group: g, on: false }]); }
   out.push(['Other', 'Run a speed test', { action: 'speedtest' }]); return out;
 }
 // The server adds its own order of fields, so compare without order.
 const same = b => JSON.stringify(Object.entries(b).filter(([k]) => k !== 'name').sort());
-function say(b) { const j = jobs().find(x => same(x[2]) === same(b)); return j ? j[1] + (['Groups', 'Other'].includes(j[0]) || j[1].includes(j[0]) ? '' : ' on ' + j[0]) : b.action === 'entity' ? `Turn ${b.value ? 'on' : 'off'} ${b.name}` : b.action === 'reboot' ? 'Restart ' + (R(b.router)?.name || 'a router') : b.action === 'group' ? (b.on ? 'Pause internet for ' : 'Give internet back to ') + b.group : 'Change Wi-Fi on ' + (R(b.router)?.name || 'a router'); }
+function say(b) { const j = jobs().find(x => same(x[2]) === same(b)); return j ? j[1] + (['Groups', 'Other'].includes(j[0]) || j[1].includes(j[0]) ? '' : ' on ' + j[0]) : b.action === 'entity' ? `Turn ${b.value ? 'on' : 'off'} ${b.name}` : b.action === 'reboot' ? 'Restart ' + (R(b.router)?.name || 'a router') : b.action === 'group' ? (b.on ? 'Block internet for ' : 'Unblock ') + b.group : 'Change Wi-Fi on ' + (R(b.router)?.name || 'a router'); }
 let jobKey = '';
 function drawRules() {
   if (page !== 'rules') return; const list = jobs(), key = JSON.stringify(list);
@@ -385,7 +408,7 @@ function drawRules() {
   const back = x => ['wifi', 'radio', 'group', 'entity'].includes(x.body.action) && (x.body.action === 'group' ? x.body.on : x.body.action === 'entity' ? !x.body.value : !x.body.on) && !S.rules.some(y => y !== x && y.on && same({ ...y.body, on: 0, value: 0 }) === same({ ...x.body, on: 0, value: 0 }) && (y.body.on !== x.body.on || y.body.value !== x.body.value));
   const rows2 = [...S.rules].sort((a, b) => a.time.localeCompare(b.time)).map(x => { const rm = btn('Remove', () => act(rm, { action: 'remove', id: x.id }, 'rules', 'Removed'), 'risk'); rm.dataset.key = 'd' + x.id; return entry({ reboot: 'router', wifi: 'wifi', radio: 'wifi', restartwifi: 'wifi', speedtest: 'speed', group: 'devices' }[x.body.action] || 'control', say(x.body), `${x.time}, ${x.days.length === 7 ? 'every day' : x.days.map(d => DAYS[d]).join(', ')}`, x.on && back(x) ? cls(el('span', 'Nothing turns this back yet'), 'warn') : null, toggle(say(x.body), x.on, b => act(b, { action: 'switch', id: x.id, on: !x.on }, 'rules', x.on ? 'Off' : 'On'), x.id), rm); });
   const fixed = []; if (S.auto.on) fixed.push(entry('speed', 'Nightly speed test', S.auto.time + ', every day', btn('Change', () => go('speed')))); if (S.weekly.on) fixed.push(entry('stats', 'Weekly report', '09:00, Mon', btn('Change', () => go('alerts'))));
-  for (const d of all) if (d.sched?.on) fixed.push(entry(typeOf(d), 'Night pause: ' + d.label, `${d.sched.from} to ${d.sched.to}, every day`, btn('Change', () => openDevice(d.mac))));
+  for (const d of all) if (d.sched?.on) fixed.push(entry(typeOf(d), 'Night block: ' + d.label, `${d.sched.from} to ${d.sched.to}, every day`, btn('Change', () => openDevice(d.mac))));
   redraw($('ruleList'), rows2.length + fixed.length ? [...rows2, ...fixed] : [cls(el('li', 'No automations yet'), 'muted')]);
 }
 $('rule').onsubmit = e => { e.preventDefault(); if (!$('rWhat').value) return note('Choose what to do.'); act(null, { action: 'add', time: $('rTime').value, days: [...$('rDays').querySelectorAll('input:checked')].map(c => +c.value), body: JSON.parse($('rWhat').value) }, 'rules', 'Automation added'); };
@@ -486,6 +509,26 @@ function chart(box, lines, from, to, show, low, high) {
 }
 
 // ---- network center ----
+const linkSpeed = n => n >= 1000 ? n / 1000 + ' Gbps' : n ? n + ' Mbps' : '';
+// The sockets a router reports. A Cudy only says which devices are on a cable, so those fill its sockets in order.
+function jacksOf(r) {
+  const d = state[r.id]; if (!isOk(r.id)) return { list: [], text: '' };
+  if (d.jacks?.length) return { list: d.jacks, text: '' }; if (r.kind !== 'cudy') return { list: [], text: '' };
+  const wired = live.filter(x => x.router === r.id && kindOf(x) === 'wired').sort((a, b) => a.mac < b.mac ? -1 : 1), n = r.lan || (/WR3000/i.test(d.firmware + ' ' + r.real) ? 3 : wired.length), list = [];
+  if (!/wisp|wireless|wi-?fi/i.test(d.protocol || '')) list.push({ name: 'WAN', kind: 'wan', on: /^(connected|up|online)/i.test(d.internet || ''), down: d.down, up: d.up });
+  for (let i = 0; i < n; i++) { const x = wired[i]; list.push({ name: 'LAN ' + (i + 1), kind: 'lan', on: !!x, who: x?.label, free: 'Not in use', down: x?.down, up: x?.up }); }
+  return { list, text: wired.length > n ? (wired.length - n) + ' more on cable, behind a switch.' : wired.length ? 'The Cudy tells which devices are on cable, not which socket they use.' : '' };
+}
+const laser = bits => { const k = bits >= 1500 ? pace(bits) : 'slow', e = cls(el('i'), 'laser ' + k); e.style.animationDelay = -(Date.now() % { slow: 2400, mid: 1600, fast: 900 }[k]) + 'ms'; return e; };
+function drawJacks(r) {
+  const { list, text } = jacksOf(r); if (!list.length) return null;
+  return cls(el('div', '', ...list.map(j => {
+    const fibre = j.kind === 'fibre', unknown = j.on && j.down == null && j.up == null, d = state[r.id], most = Math.max(j.down || 0, j.up || 0);
+    const inside = fibre ? laser(most) : icon('wired');
+    const e = cls(el('div', '', leds(j.down, j.up, !j.on, r.id + j.name, unknown), cls(el('span', '', inside), 'hole'), el('b', j.name), cls(el('span', !j.on ? fibre ? 'No signal' : j.free || 'No cable' : fibre ? 'Connected' : linkSpeed(j.speed) || 'Connected'), 's'), cls(el('span', !j.on ? '' : fibre ? d.fibre || '' : j.who || (unknown ? '' : '↓ ' + speed(j.down))), 's' + (j.who ? ' own' : ''))), 'jk' + (j.on ? ' on' : '') + (fibre ? ' fibre' : ''));
+    e.title = j.name + ': ' + (!j.on ? fibre ? 'no light on the fibre' : (j.free || 'no cable').toLowerCase() : 'connected' + (unknown ? '' : ', download ' + speed(j.down) + ', upload ' + speed(j.up))); return e;
+  }), text ? cls(el('p', text), 'muted') : null), 'jacks');
+}
 const spot = d => (kindOf(d) === 'wired' ? '0' : /2\.4/.test(d.link) ? '1' : '2') + d.mac;     // fixed order, so a port never moves
 function drawRack() {
   const box = $('rack'); if (!box.clientWidth || pressed(box)) return;
@@ -499,11 +542,11 @@ function drawRack() {
     const ports = list.map(x => {
       const most = Math.max(x.down || 0, x.up || 0), p = btn('', () => openDevice(x.mac), 'port' + (x.gone ? ' dark' : most >= 1500 ? ' live' : '')); p.dataset.key = 'p' + x.mac;
       p.style.setProperty('--glow', (x.up || 0) > (x.down || 0) ? 'var(--up)' : 'var(--down)'); p.title = `${x.label}: ${x.gone ? 'offline' : mute(x) ? 'connected' : x.link + ', download ' + speed(x.down) + ', upload ' + speed(x.up)}`;
-      p.append(leds(x.down, x.up, x.gone, x.mac, mute(x)), cls(el('span', '', icon(typeOf(x))), 'jack'), el('b', x.label), cls(el('span', x.gone ? 'Offline' : x.paused ? 'Paused' : most >= 1500 ? '↓ ' + speed(x.down) : mute(x) ? 'Connected' : 'Quiet'), 's'), cls(el('span', x.gone ? 'Last ' + seen(x.last) : most >= 1500 ? '↑ ' + speed(x.up) : mute(x) ? x.ip : '#' + x.rank + ' today'), 's')); return p;
+      p.append(leds(x.down, x.up, x.gone, x.mac, mute(x)), cls(el('span', '', icon(typeOf(x))), 'jack'), el('b', x.label), cls(el('span', x.gone ? 'Offline' : x.paused ? 'Blocked' : most >= 1500 ? '↓ ' + speed(x.down) : mute(x) ? 'Connected' : 'Quiet'), 's'), cls(el('span', x.gone ? 'Last ' + seen(x.last) : most >= 1500 ? '↑ ' + speed(x.up) : mute(x) ? x.ip : '#' + x.rank + ' today'), 's')); return p;
     });
     if (!ports.length) ports.push(cls(el('p', ok ? S.routers.some(x => x.parent === r.id) ? 'Carries the internet for ' + S.routers.filter(x => x.parent === r.id).map(x => x.name).join(', ') + '. No Wi-Fi devices of its own.' : r.kind === 'other' && !d.near ? 'Its devices can’t be seen from here, because this app is on another network.' : 'No devices right now' : d.message || (r.kind === 'other' ? 'Connecting' : 'Not logged in')), 'muted'));
     const area = cls(el('div', '', ...ports), 'sockets'); if (!list.length) area.style.display = 'block';
-    return cls(el('div', '', cls(el('div', '', cls(el('span', '', el('b', r.name), big), 'with'), cls(el('div', '', line('↓', d.down, 'down'), line('↑', d.up, 'up')), 'lcd'), cls(el('div', '', ...lamps), 'lamps')), 'face'), area), 'unit');
+    return cls(el('div', '', cls(el('div', '', cls(el('span', '', el('b', r.name), big), 'with'), cls(el('div', '', line('↓', d.down, 'down'), line('↑', d.up, 'up')), 'lcd'), cls(el('div', '', ...lamps), 'lamps')), 'face'), el('div', '', drawJacks(r), area)), 'unit');
   }));
   if (!S.routers.length) box.append(cls(el('p', 'No routers yet. Choose Add router, then Find my router.'), 'muted'));
 }
@@ -518,8 +561,8 @@ function drawGroups() {
   $('gNote').textContent = map.size ? '' : 'Open a device and type a group name, such as Kids or Cameras. The whole group then appears here.';
   redraw($('groups'), [...map].sort((a, b) => a[0].localeCompare(b[0])).map(([name, list]) => {
     const on = list.filter(d => !d.gone), can = list.filter(d => d.paused != null), off = can.length && can.every(d => d.paused), total = k => on.reduce((a, d) => a + (d[k] || 0), 0); let b = null;
-    if (S.ha) { b = btn(off ? 'Give internet back' : 'Pause internet', async () => { if (off || await ask(`Pause internet for ${name}?`, list.map(d => d.label).join(', ') + ' will have no internet until you give it back.', 'Pause')) act(b, { action: 'group', group: name, on: !off }); }, off ? 'main' : ''); b.disabled = !can.length; b.title = can.length ? '' : 'Home Assistant has no internet switch for these devices'; b.dataset.key = 'g' + name; }
-    return el('li', '', leds(total('down'), total('up'), !on.length, name, on.every(mute)), el('div', '', el('b', name), el('br'), cls(el('span', list.every(d => d.gone || mute(d)) ? `${on.length} of ${list.length} online` : `${on.length} of ${list.length} online · ${size(list.reduce((a, d) => a + d.today.down, 0))} today · ↓ ${speed(total('down'))}  ↑ ${speed(total('up'))}`), 'muted')), off ? cls(el('span', 'Paused'), 'tag bad') : null, b);
+    if (S.ha || can.length) { b = btn(off ? 'Unblock' : 'Block internet', async () => { if (off || await ask(`Block internet for ${name}?`, list.map(d => d.label).join(', ') + ' will have no internet until you unblock it.', 'Block')) act(b, { action: 'group', group: name, on: !off }); }, off ? 'main' : ''); b.disabled = !can.length; b.title = can.length ? '' : 'These devices can’t be blocked yet. Open one to see why'; b.dataset.key = 'g' + name; }
+    return el('li', '', leds(total('down'), total('up'), !on.length, name, on.every(mute)), el('div', '', el('b', name), el('br'), cls(el('span', list.every(d => d.gone || mute(d)) ? `${on.length} of ${list.length} online` : `${on.length} of ${list.length} online · ${size(list.reduce((a, d) => a + d.today.down, 0))} today · ↓ ${speed(total('down'))}  ↑ ${speed(total('up'))}`), 'muted')), off ? cls(el('span', 'Blocked'), 'tag bad') : null, b);
   }));
 }
 
@@ -536,7 +579,7 @@ function gather() {
   live = [...map.values()].map(name).sort((a, b) => b.today.down - a.today.down); live.forEach((d, i) => { if (!mute(d) || d.today.down) d.rank = i + 1; });
   all = [...live, ...S.offline.map(d => name({ ...d, gone: true, signal: '' }))]; topDown = Math.max(1, ...all.map(d => d.today.down));
 }
-function nameCell(d) { const b = btn(d.label, () => openDevice(d.mac), 'link'); b.dataset.key = d.mac; return cls(el('span', '', icon(typeOf(d)), b, d.isNew ? cls(el('span', 'New'), 'tag warn') : null, d.paused ? cls(el('span', 'Paused'), 'tag bad') : null), 'with'); }
+function nameCell(d) { const b = btn(d.label, () => openDevice(d.mac), 'link'); b.dataset.key = d.mac; return cls(el('span', '', icon(typeOf(d)), b, d.isNew ? cls(el('span', 'New'), 'tag warn') : null, d.paused ? cls(el('span', 'Blocked'), 'tag bad') : null), 'with'); }
 function connection(d) { return cls(el('span', '', leds(d.down, d.up, d.gone, d.mac, mute(d)), icon(kindOf(d)), d.gone ? 'Offline, last seen ' + seen(d.last) : d.link || 'Unknown'), 'with'); }
 function downCell(d) { const e = el('div', amt(d, 'down')), b = cls(el('i'), 'share'); b.style.width = d.today.down / topDown * 100 + '%'; if (d.today.down) e.append(b); return e; }
 const COLS = [['Rank', d => d.rank ? '#' + d.rank : '–', d => d.rank ?? 9999], ['Name', nameCell, d => d.label], ['Connection', connection, d => kindOf(d) + d.link], ['Signal', signal, d => dbm(d) ?? -999],
@@ -566,7 +609,7 @@ $('find').oninput = $('status').onchange = $('only').onchange = $('kind').onchan
 for (const [v, n] of Object.entries(TYPES)) { const o = el('option', n); o.value = v; $('vType').append(o); }
 function openDevice(mac) {
   const d = all.find(x => x.mac === mac); if (!d) return; shown = mac;
-  $('vName').value = d.given; $('vName').placeholder = d.name || ''; $('vType').value = d.type; $('vLimit').value = d.limit; $('vGroup').value = d.group; fillVia($('vVia'), [['', 'Straight to ' + (R(d.router)?.name || 'the router')]], d.via, mac); $('gList').replaceChildren(...[...new Set(['Kids', 'Family', 'Cameras', 'Guests', 'Work', 'Smart home', ...all.map(x => x.group).filter(Boolean)])].map(g => { const o = el('option'); o.value = g; return o; })); $('vTrust').checked = d.trusted; $('vWatch').checked = d.watch;
+  $('vName').value = d.given; $('vName').placeholder = d.name || ''; $('vType').value = d.type; $('vLimit').value = d.limit; $('vGroup').value = d.group; fillVia($('vVia'), [['', 'Straight to ' + (R(d.router)?.name || 'the router')]], d.via, mac); $('gList').replaceChildren(...[...new Set(['Kids', 'Family', 'Cameras', 'Guests', 'Work', 'Smart home', ...all.map(x => x.group).filter(Boolean)])].map(g => { const o = el('option'); o.value = g; return o; })); $('vTrust').checked = d.trusted; $('vWatch').checked = d.watch; $('vHome').checked = d.home; $('vHomeBox').hidden = !S.ha;
   $('vSched').checked = !!d.sched?.on; $('vFrom').value = d.sched?.from || '22:00'; $('vTo').value = d.sched?.to || '06:00'; $('vTimes').hidden = !$('vSched').checked;
   drawDevice(); $('dev').showModal(); loadHistory(mac);
 }
@@ -590,13 +633,15 @@ function drawDevice() {
   const d = all.find(x => x.mac === shown); if (!d) return;
   $('vTitle').textContent = d.label;
   $('vFacts').replaceChildren(...[['Status', d.gone ? 'Offline' : 'Connected'], ['Connection', d.link || '–'], ['Download now', d.gone ? '–' : speed(d.down)], ['Upload now', d.gone ? '–' : speed(d.up)], ['Downloaded today', amt(d, 'down')], ['Uploaded today', amt(d, 'up')], ['IP address', d.ip || '–'], ['MAC address', d.mac], ['Router', R(d.router)?.name || '–'], ['Signal', d.gone ? '–' : signal(d)], ['Connected for', d.gone || d.time == null || d.time === '' ? '–' : duration(d.time)], ['First seen', d.first ? seen(d.first) : 'Before this version']].map(([k, v]) => el('div', '', el('dt', k), v instanceof Node ? el('dd', '', v) : el('dd', v))));
-  const can = S.ha && d.paused != null; $('vHa').hidden = !S.ha; $('vPause').hidden = !can; $('vPause').textContent = d.paused ? 'Give internet back' : 'Pause internet';
-  $('vNote').textContent = !S.ha ? 'Pausing its internet works in the Home Assistant app.' : can ? 'Time in this app: ' + S.zone : 'Home Assistant has no internet switch for this device yet. On a Cudy, turn on client controls in its integration’s options.';
+  const can = d.paused != null; $('vHa').hidden = !can; $('vPause').hidden = !can; $('vPause').textContent = d.paused ? 'Unblock' : 'Block internet'; $('vPause').className = d.paused ? 'main' : 'risk';
+  $('vNote').textContent = d.own ? 'This is one of your routers, or the computer My Network runs on, so it can’t be blocked.' : can ? 'Time in this app: ' + S.zone + (S.ha ? '' : '. The night block works only while this laptop is on.') : 'Blocking: ' + (R(d.router)?.noBlock || 'not possible for this device.');
 }
 $('vSched').onchange = () => { $('vTimes').hidden = !$('vSched').checked; };
 $('vClose').onclick = () => $('dev').close(); $('dev').onclose = () => { shown = null; };
-$('devForm').onsubmit = async e => { e.preventDefault(); if (await act(null, { mac: shown, name: $('vName').value, type: $('vType').value, trusted: $('vTrust').checked, watch: $('vWatch').checked, limit: +$('vLimit').value || 0, group: $('vGroup').value, via: $('vVia').value, ...(S.ha && { sched: { on: $('vSched').checked, from: $('vFrom').value, to: $('vTo').value } }) }, 'device', 'Saved')) $('dev').close(); };
-$('vPause').onclick = async () => { const d = all.find(x => x.mac === shown); if (d) { await act($('vPause'), { action: 'pause', mac: d.mac, on: !d.paused }, 'control', d.paused ? 'Internet is back on' : 'Internet paused'); } };
+$('devForm').onsubmit = async e => { e.preventDefault(); if (await act(null, { mac: shown, name: $('vName').value, type: $('vType').value, trusted: $('vTrust').checked, watch: $('vWatch').checked, home: $('vHome').checked, limit: +$('vLimit').value || 0, group: $('vGroup').value, via: $('vVia').value, ...(!$('vHa').hidden && { sched: { on: $('vSched').checked, from: $('vFrom').value, to: $('vTo').value } }) }, 'device', 'Saved')) $('dev').close(); };
+// Blocks or unblocks one device, after asking.
+async function block(b, d) { if (d.paused || await ask(`Block ${d.label}?`, 'It has no internet until you unblock it. If it is a phone or tablet, it can come back under another address when its private Wi-Fi address changes.', 'Block')) return act(b, { action: 'pause', mac: d.mac, on: !d.paused }, 'control', d.paused ? 'Unblocked' : 'Blocked'); }
+$('vPause').onclick = () => { const d = all.find(x => x.mac === shown); if (d) block($('vPause'), d); };
 
 // ---- data flow: from top to bottom ----
 // Internet, then routers and switches, then the devices in rows: most used, less used, low or idle, offline.
@@ -669,7 +714,7 @@ function drawFlow() {
 let band = '';
 for (const [v, name] of [['', 'All'], ['2.4 GHz', '2.4 GHz'], ['5 GHz', '5 GHz']]) { const b = btn(name, () => { band = v; drawWifi(); }); b.dataset.band = v; $('bands').append(b); }
 async function flip(b, r, w, on) {
-  const v = on ? { minutes: 0 } : await ask(`Turn off ${w.band} Wi-Fi?`, `Every device on ${hiding ? 'this Wi-Fi' : '"' + w.name + '"'} loses its connection${w.band === '2.4 GHz' ? ', including cameras and smart home devices that use it' : ''}. If you are using this Wi-Fi now, you may lose this page too.`, 'Turn off', true);
+  const v = on ? { minutes: 0 } : await ask(`Turn off ${w.band} Wi-Fi?`, `Every device on ${hiding ? 'this Wi-Fi' : '"' + w.name + '"'} loses its connection${w.band === '2.4 GHz' ? ', including cameras and smart home devices that use it' : ''}. If you are using this Wi-Fi now, you may lose this page too.${r.kind === 'netlink' ? ' Choose a time: this app turns it on again only while its login to the router is still open. Without that, turn it on at the router.' : ''}`, 'Turn off', true);
   if (v) return act(b, { action: 'wifi', router: r.id, band: w.band, on, minutes: v.minutes }, 'control', `${w.band} Wi-Fi is ${on ? 'on' : 'off'}`);
 }
 function drawWifi() {
@@ -725,12 +770,12 @@ function drawMonth() {
   if (!typing.month) { choices($('mRouter'), [['', 'Router with the most data'], ...S.routers.map(r => [r.id, r.name])], m.router); $('mLimit').value = m.limit; $('mDay').value = m.day; }
 }
 function drawHeal() {
-  const list = S.routers.filter(r => r.kind === 'openwrt' || (S.ha && r.reboot)).sort((a, b) => !!a.parent - !!b.parent).map(r => [r.id, r.name]), x = S.heal; for (const e of $('heal').elements) e.disabled = !list.length;
-  $('hNote').textContent = !list.length ? 'None of your routers has a restart control here.' : 'Choose the router that is connected to the internet.' + (S.ha ? '' : ' Works only while this laptop is on and My Network is logged in.');
+  const list = S.routers.filter(r => ['openwrt', 'netlink'].includes(r.kind) || (S.ha && r.reboot)).sort((a, b) => !!a.parent - !!b.parent).map(r => [r.id, r.name]), x = S.heal; for (const e of $('heal').elements) e.disabled = !list.length;
+  $('hNote').textContent = !list.length ? 'None of your routers has a restart control here.' : 'Choose the router that is connected to the internet.' + (S.ha ? '' : ' Works only while this laptop is on and My Network is logged in.') + (list.some(([id]) => R(id).kind === 'netlink') ? ' A Netlink asks for its code again after a restart.' : '');
   if (!typing.heal) { choices($('hRouter'), list.length ? list : [['', 'No router']], x.router); $('hWait').value = x.wait; $('hOn').checked = x.on; }
 }
 $('daily').onsubmit = async e => { e.preventDefault(); if (await act(null, { daily: { on: $('dOn').checked, time: $('dTime').value } }, 'settings', $('dOn').checked ? 'You get a summary every day at ' + $('dTime').value : 'Daily summary is off')) typing.daily = false; };
-for (const id of ['month', 'heal', 'daily']) $(id).oninput = () => { typing[id] = true; };
+for (const id of ['month', 'heal', 'daily', 'guard']) $(id).oninput = () => { typing[id] = true; };
 $('month').onsubmit = async e => { e.preventDefault(); if (await act(null, { month: { limit: +$('mLimit').value, day: +$('mDay').value, router: $('mRouter').value } }, 'settings', 'Saved')) { typing.month = false; drawMonth(); } };
 $('heal').onsubmit = async e => { e.preventDefault(); if (await act(null, { heal: { on: $('hOn').checked, router: $('hRouter').value, wait: +$('hWait').value } }, 'settings', $('hOn').checked ? 'It will restart after ' + $('hWait').value + ' minutes without internet' : 'Turned off')) { typing.heal = false; drawHeal(); } };
 
@@ -770,7 +815,7 @@ $('auto').onsubmit = async e => { e.preventDefault(); if (await act(null, { auto
 function drawEvents() {
   $('week').checked = S.weekly.on; if (!typing.daily) { $('dOn').checked = S.daily.on; $('dTime').value = S.daily.time; }
   $('evNote').textContent = S.ha ? 'Also sent to Home Assistant, and to your phone if you set it in the Configuration tab.' : 'Shown here only. The Home Assistant app can also send them to your phone.';
-  $('events').replaceChildren(...S.events.map(e => el('li', '', icon({ new: 'devices', internet: 'globe', router: 'router', device: 'unknown', limit: 'stats', report: 'stats', speed: 'speed', rule: 'clock' }[e.type] || 'bell'), el('div', '', ['internet', 'speed'].includes(e.type) ? el('b', e.title) : cls(el('b', e.title), 'own'), ...e.text.split('\n').filter(Boolean).map(x => cls(el('div', x), ['internet', 'speed'].includes(e.type) ? 'muted' : 'muted own'))), cls(el('span', seen(e.t)), 'muted'))));
+  $('events').replaceChildren(...S.events.map(e => el('li', '', icon({ new: 'devices', internet: 'globe', router: 'router', device: 'unknown', limit: 'stats', report: 'stats', speed: 'speed', rule: 'clock', security: 'vpn' }[e.type] || 'bell'), el('div', '', ['internet', 'speed'].includes(e.type) ? el('b', e.title) : cls(el('b', e.title), 'own'), ...e.text.split('\n').filter(Boolean).map(x => cls(el('div', x), ['internet', 'speed'].includes(e.type) ? 'muted' : 'muted own'))), cls(el('span', seen(e.t)), 'muted'))));
   if (!S.events.length) $('events').append(cls(el('li', 'No alerts yet'), 'muted'));
 }
 $('week').onchange = () => act(null, { weekly: { on: $('week').checked } }, 'settings', $('week').checked ? 'Weekly report is on' : 'Weekly report is off');
@@ -779,14 +824,15 @@ $('bLoad').onclick = () => $('bFile').click();
 $('bFile').onchange = async () => { const f = $('bFile').files[0]; $('bFile').value = ''; if (!f) return; let b; try { b = JSON.parse(await f.text()); } catch { return note('This is not a My Network backup.'); } if (await ask('Restore this backup?', 'It replaces your current routers list, device names, settings and history.', 'Restore')) act(null, b, 'restore'); };
 let listKey = '';
 function drawRouters() {
-  const key = JSON.stringify([S.routers.map(r => [r.id, r.name, r.address, r.prefix, r.via, r.parent, state[r.id].state]), S.boxes, S.choices]); if (key === listKey) return; listKey = key;    // keeps what you are typing
+  const key = JSON.stringify([S.routers.map(r => [r.id, r.name, r.address, r.prefix, r.via, r.lan, r.parent, state[r.id].state]), S.boxes, S.choices]); if (key === listKey) return; listKey = key;    // keeps what you are typing
   $('list').replaceChildren(...S.routers.map(r => {
     const name = el('input'); name.value = r.real; name.className = 'own'; name.maxLength = 40; name.setAttribute('aria-label', 'Name');
     let pick = null; if (S.ha && r.kind !== 'openwrt') { const any = plain(r), from = any ? S.choices : S.boxes; pick = el('select'); pick.setAttribute('aria-label', 'Its device in Home Assistant'); for (const [v, n] of [['', any ? 'Find its controls by itself' : from.length ? 'Find its switches by itself' : 'No Cudy switches found'], ...from.map(b => [b.id, (any ? 'Controls: ' : 'Switches: ') + b.name])]) { const o = el('option', n); o.value = v; pick.append(o); } pick.value = r.prefix; }
     const via = el('select'); via.setAttribute('aria-label', 'Gets its internet from'); for (const [v, n] of [['auto', 'Internet from: ' + (r.via === 'auto' && r.parent ? R(r.parent).name + ' (found)' : 'find by itself')], ['none', 'Straight to the internet'], ...S.routers.filter(x => x !== r).map(x => [x.id, 'Behind ' + x.name])]) { const o = el('option', n); o.value = v; via.append(o); } via.value = r.via;
-    const save = btn('Save', () => { listKey = ''; act(save, { action: 'edit', id: r.id, name: name.value, via: via.value, ...(pick && { prefix: pick.value }) }, 'routers', 'Saved'); });
+    let lan = null; if (r.kind === 'cudy') { lan = el('select'); lan.setAttribute('aria-label', 'Number of LAN sockets'); for (let i = 0; i <= 8; i++) { const o = el('option', i ? i + ' LAN socket' + (i > 1 ? 's' : '') : 'LAN sockets: find by itself'); o.value = i; lan.append(o); } lan.value = r.lan; }
+    const save = btn('Save', () => { listKey = ''; act(save, { action: 'edit', id: r.id, name: name.value, via: via.value, ...(pick && { prefix: pick.value }), ...(lan && { lan: +lan.value }) }, 'routers', 'Saved'); });
     const gone = btn('Remove', async () => { if (await ask(`Remove ${r.name}?`, 'It disappears from this app and its saved login is deleted. Nothing changes on the router.', 'Remove')) act(gone, { action: 'remove', id: r.id }, 'routers', 'Removed'); }, 'risk');
-    return el('li', '', icon(r.kind === 'openwrt' ? 'extender' : 'router'), el('div', '', cls(el('div', '', name, via, pick), 'row'), cls(el('span', `${KIND[r.kind]} · ${r.address}`), 'muted')), isOk(r.id) ? light('good', 'Online') : light('warn', state[r.id].state === 'login' ? r.kind === 'other' ? 'Connecting' : 'Not logged in' : 'Not reachable'), save, gone);
+    return el('li', '', icon(r.kind === 'openwrt' ? 'extender' : 'router'), el('div', '', cls(el('div', '', name, via, lan, pick), 'row'), cls(el('span', `${KIND[r.kind]} · ${r.address}`), 'muted')), isOk(r.id) ? light('good', 'Online') : light('warn', state[r.id].state === 'login' ? r.kind === 'other' ? 'Connecting' : 'Not logged in' : 'Not reachable'), save, gone);
   }));
   if (!S.routers.length) $('list').append(cls(el('li', 'No routers yet'), 'muted'));
 }
@@ -818,7 +864,7 @@ const fibreWord = v => !Number.isFinite(v) ? ['–', 'var(--muted)', 'warn'] : v
 function drawFibre() {
   const list = S.routers.filter(r => isOk(r.id) && state[r.id].fibre), box = $('fibreCard'); box.hidden = !box.dataset.page.split(' ').includes(page) || !list.length; if (box.hidden) return;
   choices($('fOf'), list.map(r => [r.id, r.name]), $('fOf').value); $('fOf').hidden = list.length < 2; const r = R($('fOf').value), d = state[r.id], m = d.fibreMore || {}, v = parseFloat(d.fibre), [word, , tone] = fibreWord(v), pts = S.fibres[r.id] || [], unit = (x, u, n = 1) => x == null ? '–' : x.toFixed(n) + ' ' + u;
-  $('fState').replaceChildren(light(tone, word)); $('fNote').textContent = r.name + '. ' + (v < -25 ? 'The signal is weak. Check that the fibre cable is not bent or loose, then call your provider.' : v > -8 ? 'The signal is stronger than normal. Ask your provider to check it.' : 'Closer to 0 is stronger. Below -27 dBm the internet can become slow or stop.');
+  { const on = m.state === 'Connected', lamp = cls(el('span', '', laser(Math.max(d.down || 0, d.up || 0)), on ? 'Fibre connected' : 'No fibre signal'), 'with' + (on ? ' on' : ' bad')); $('fState').replaceChildren(cls(el('span', '', lamp, light(tone, word)), 'row')); } $('fNote').textContent = r.name + '. ' + (v < -25 ? 'The signal is weak. Check that the fibre cable is not bent or loose, then call your provider.' : v > -8 ? 'The signal is stronger than normal. Ask your provider to check it.' : 'Closer to 0 is stronger. Below -27 dBm the internet can become slow or stop.');
   const low = pts.length ? Math.min(...pts.map(q => q[1])) : null;
   tiles('fTiles', [['Signal received', d.fibre], ['Room before too weak', unit(Math.max(0, v + 27), 'dB')], ['Weakest in 7 days', unit(low, 'dBm')], ['Signal sent', unit(m.sent, 'dBm')], ['Temperature', unit(m.temp, '°C', 0)], ['Errors', m.errors ?? '–'], ['Lost when sending', m.lost ?? '–'], ['Line', m.state || '–']]);
   chart($('fPlot'), [{ pts, color: 'var(--accent)', gap: 7200000 }], pts[0]?.[0] || 0, pts.at(-1)?.[0] || 0, q => Math.round(q) + ' dBm', -30, -10);
@@ -851,12 +897,43 @@ function drawHealth() {
   $('health').replaceChildren(...out);
 }
 
+// ---- security ----
+let lineAt = 0;
+async function loadLine() {
+  if (page !== 'security' || Date.now() - lineAt < 15000) return; lineAt = Date.now(); let list = []; try { const r = await fetch('api/timeline'); if (r.ok) list = await r.json(); } catch {}
+  $('tLine').replaceChildren(...(list.length ? list.map(x => { const d = all.find(y => y.mac === x.mac), b = btn(d?.label || (hiding ? 'Device' : x.name), () => openDevice(x.mac), 'link'); return el('li', '', light(x.came ? 'good' : 'warn', x.came ? 'Came' : 'Left'), el('div', '', b), cls(el('span', seen(x.t)), 'muted')); }) : [cls(el('li', 'Nothing yet'), 'muted')]));
+}
+function drawSecurity() {
+  const reads = S.routers.map(r => [r, state[r.id].safety]), risks = reads.flatMap(([r, x]) => (x?.list || []).map(y => ({ r, ...y }))), todo = risks.filter(x => !x.fine).sort((a, b) => (a.level === 'warn') - (b.level === 'warn')), fresh = all.filter(d => d.isNew), n = todo.length + fresh.length + S.ports.list.length;
+  menu.security.querySelector('.lab').textContent = 'Security' + (n ? ` (${n})` : ''); menu.security.title = 'Security' + (n ? `: ${n} to check` : ''); if (page !== 'security') return;
+  const on = S.routers.some(r => isOk(r.id)); $('sState').replaceChildren(!on ? light('warn', 'Not logged in') : n ? light(todo.some(x => x.level === 'bad') ? 'bad' : 'warn', n + ' to check') : light('good', 'Nothing to check'));
+  $('sNote').textContent = reads.filter(([r]) => isOk(r.id)).map(([r, x]) => r.name + ': ' + (x?.waiting ? 'reading its safety settings…' : x?.checked.length ? 'looked at ' + x.checked.join(', ') : 'does not show its safety settings to apps')).join('. ') + (on ? '. This is a quick look, not a full security test.' : '');
+  if (!pressed($('sList'))) redraw($('sList'), [
+    ...todo.map(x => { const b = btn('This is fine', () => act(b, { fine: { key: x.key, on: true } }, 'settings', 'Hidden. You can show it again below')); b.dataset.key = 'f' + x.key; return el('li', '', light(x.level, x.level === 'bad' ? 'Risk' : 'Check'), el('div', '', cls(el('b', x.title), 'own'), cls(el('div', x.r.name + '. ' + x.text), 'muted')), b); }),
+    ...fresh.map(d => { const name = btn(d.label, () => openDevice(d.mac), 'link'), t = btn('I know it', () => act(t, { mac: d.mac, trusted: true }, 'device', 'Saved')), b = d.paused == null || d.paused ? null : btn('Block', () => block(b, d), 'risk'); t.dataset.key = 't' + d.mac; return el('li', '', light('warn', 'New'), el('div', '', name, cls(el('div', [d.gone ? 'Offline' : 'Connected', d.ip, 'first seen ' + seen(d.first)].filter(Boolean).join(' · ')), 'muted')), t, b); }),
+    ...(on && !n ? [cls(el('li', 'No risks found in what this app can see, and no new devices.'), 'muted')] : []),
+    ...risks.filter(x => x.fine).map(x => { const b = btn('Show again', () => act(b, { fine: { key: x.key, on: false } }, 'settings', 'Shown again')); b.dataset.key = 'f' + x.key; return el('li', '', light('good', 'Fine'), el('div', '', cls(el('span', x.title), 'muted own')), b); })]);
+  // Blocking
+  const can = all.filter(d => d.paused === false).sort((a, b) => !!a.gone - !!b.gone || a.label.localeCompare(b.label)), off = all.filter(d => d.paused), none = S.routers.filter(r => !all.some(d => d.router === r.id && d.paused != null) && all.some(d => d.router === r.id && !d.own));
+  if (document.activeElement !== $('bPick')) choices($('bPick'), can.length ? can.map(d => [d.mac, d.label + (d.gone ? ' (offline)' : '')]) : [['', 'No device can be blocked yet']], $('bPick').value); for (const e of $('bForm').elements) e.disabled = !can.length;
+  $('bNote').replaceChildren(...none.map(r => el('div', r.name + ': ' + r.noBlock)));
+  if (!pressed($('bList'))) redraw($('bList'), off.length ? off.map(d => { const b = btn('Unblock', () => block(b, d), 'main'), name = btn(d.label, () => openDevice(d.mac), 'link'); b.dataset.key = 'u' + d.mac; return el('li', '', icon(typeOf(d)), el('div', '', name, cls(el('div', R(d.router)?.name || ''), 'muted')), b); }) : [cls(el('li', 'No device is blocked'), 'muted')]);
+  // Open services
+  const o = S.ports; $('oGo').disabled = !!o.busy || !on; $('oGo').textContent = o.busy ? 'Checking…' : 'Check now'; $('oNote').textContent = o.t ? `Checked ${o.checked} devices at ${seen(o.t)}` + (o.list.length ? '' : '. Nothing open.') : 'Not checked yet';
+  if (!pressed($('oList'))) redraw($('oList'), o.list.map(x => { const d = all.find(y => y.mac === x.mac), b = btn(d?.label || 'Device', () => openDevice(x.mac), 'link'); b.dataset.key = 'o' + x.mac; return el('li', '', icon(d ? typeOf(d) : 'unknown'), el('div', '', b, cls(el('div', 'Open: ' + x.open.map(y => `${y.name} (${y.port})`).join(', ') + '. Turn it off on the device if you don’t use it'), 'muted'))); }));
+  if (!typing.guard) { $('gChange').checked = S.guard.change; $('gCam').checked = S.guard.cameras; $('gUp').value = S.guard.upload; }
+  $('gWhat').textContent = S.ha ? 'Sent to Home Assistant, and to your phone if you set it in the Configuration tab.' : 'Shown on the Alerts page. The Home Assistant app can also send them to your phone.'; loadLine();
+}
+$('oGo').onclick = () => act($('oGo'), { action: 'ports' }, 'control', 'Checking your devices…');
+$('bForm').onsubmit = e => { e.preventDefault(); const d = all.find(x => x.mac === $('bPick').value); if (d) block(null, d); };
+$('guard').onsubmit = async e => { e.preventDefault(); if (await act(null, { guard: { change: $('gChange').checked, cameras: $('gCam').checked, upload: +$('gUp').value || 0 } }, 'settings', 'Saved')) typing.guard = false; };
+
 // ---- hide details ----
 function setHide() { document.body.classList.toggle('hiding', hiding); $('hide').textContent = hiding ? 'Show details' : 'Hide details'; $('hide').setAttribute('aria-pressed', hiding); }
 $('hide').onclick = () => { hiding = !hiding; try { localStorage.setItem('hide', hiding ? '1' : ''); } catch {} setHide(); controlKey = jobKey = listKey = extraKey = ''; refresh(); }; setHide();
 
 // ---- side menu ----
-const PAGES = [['home', 'Dashboard', 'home'], ['rack', 'Network center', 'rack'], ['flow', 'Data flow', 'flow'], ['devices', 'Devices', 'devices'], ['wifi', 'Wi-Fi', 'wifi'], ['control', 'Controls', 'control'], ['rules', 'Automation', 'clock'], ['stats', 'Statistics', 'stats'], ['speed', 'Speed test', 'speed'], ['alerts', 'Alerts', 'bell'], ['routers', 'Routers', 'router']], menu = {};
+const PAGES = [['home', 'Dashboard', 'home'], ['rack', 'Network center', 'rack'], ['flow', 'Data flow', 'flow'], ['devices', 'Devices', 'devices'], ['wifi', 'Wi-Fi', 'wifi'], ['control', 'Controls', 'control'], ['rules', 'Automation', 'clock'], ['security', 'Security', 'vpn'], ['stats', 'Statistics', 'stats'], ['speed', 'Speed test', 'speed'], ['alerts', 'Alerts', 'bell'], ['routers', 'Routers', 'router']], menu = {};
 function go(v) {
   page = v; sessionStorage.setItem('view', v);
   for (const e of document.querySelectorAll('[data-page]')) e.hidden = !e.dataset.page.split(' ').includes(v);
@@ -871,7 +948,7 @@ const pin = btn('', () => { pinned = !pinned; try { localStorage.setItem('menu',
 function setPin() { document.body.classList.toggle('pinned', pinned); pin.replaceChildren(icon('pin'), cls(el('span', pinned ? 'Hide by itself' : 'Keep menu open'), 'lab')); pin.title = pinned ? 'Hide by itself' : 'Keep menu open'; pin.setAttribute('aria-pressed', pinned); if (S) requestAnimationFrame(() => dispatchEvent(new Event('resize'))); } setPin();
 
 function paint() {
-  gather(); drawHeader(); drawRack(); drawGroups(); drawExtras(); drawControls(); drawRules(); drawPorts(); drawHealth(); drawDevices(); drawFlow(); drawWifi(); drawSpeed(); drawEvents(); drawRouters(); drawMonth(); drawHeal(); drawFibre(); drawHa(); loadReport(); if (page === 'stats') drawReport();
+  gather(); drawHeader(); drawRack(); drawGroups(); drawExtras(); drawControls(); drawRules(); drawPorts(); drawHealth(); drawDevices(); drawFlow(); drawWifi(); drawSpeed(); drawEvents(); drawRouters(); drawMonth(); drawHeal(); drawFibre(); drawHa(); drawGuide(); drawSecurity(); loadReport(); if (page === 'stats') drawReport();
   for (const k in ui) draw(k); if (opened) drawDetails(); if (shown) drawDevice();
 }
 function sync() {                                    // cards and lists follow the routers you added or removed

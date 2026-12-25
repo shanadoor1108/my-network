@@ -148,6 +148,12 @@ async function cudyStatus(s) {
   };
 }
 
+// Speed of one LAN or WAN port, from its own counters.
+function portRate(s, name, rx, tx) {
+  const all = s.portSeen ??= new Map(), now = { t: Date.now(), rx, tx }, l = all.get(name); all.set(name, now);
+  if (!l || !(now.t > l.t) || !Number.isFinite(rx + tx) || rx < l.rx || tx < l.tx) return { rx: null, tx: null };
+  const per = x => (now[x] - l[x]) * 8000 / (now.t - l.t); return { rx: per('rx'), tx: per('tx') };
+}
 // ---------- OpenWrt ----------
 async function ubus(s, object, method, args = {}) {
   const res = await fetch(s.base + '/ubus/', {
@@ -172,11 +178,11 @@ async function openwrtStatus(s) {
   const devs = await soft('luci-rpc', 'getNetworkDevices');
   // Traffic and clients are read every time; the rest rarely changes.
   if (!s.slow || Date.now() - s.slow.t > 10000) {
-    const [board, dump, radios, hints, leases] = await Promise.all([soft('system', 'board'), soft('network.interface', 'dump'), soft('luci-rpc', 'getWirelessDevices'), soft('luci-rpc', 'getHostHints'), soft('luci-rpc', 'getDHCPLeases')]);
-    s.slow = { t: Date.now(), board, dump, radios, hints, leases };
+    const [board, dump, radios, hints, leases, fw] = await Promise.all([soft('system', 'board'), soft('network.interface', 'dump'), soft('luci-rpc', 'getWirelessDevices'), soft('luci-rpc', 'getHostHints'), soft('luci-rpc', 'getDHCPLeases'), soft('uci', 'get', { config: 'firewall' })]);
+    s.slow = { t: Date.now(), board, dump, radios, hints, leases, fw: fw.values || null };
   }
-  const { board, dump, radios, hints, leases } = s.slow;
-  if (!s.can) { const may = async (object, fn, scope = 'file') => (await soft('session', 'access', { scope, object, function: fn })).access !== false; s.can = { reboot: await may('/sbin/reboot', 'exec') || await may('system', 'reboot', 'ubus'), wifi: await may('/sbin/wifi', 'exec'), radio: await may('wireless', 'write', 'uci') }; }
+  const { board, dump, radios, hints, leases, fw } = s.slow;
+  if (!s.can) { const may = async (object, fn, scope = 'file') => (await soft('session', 'access', { scope, object, function: fn })).access !== false; s.can = { reboot: await may('/sbin/reboot', 'exec') || await may('system', 'reboot', 'ubus'), wifi: await may('/sbin/wifi', 'exec'), radio: await may('wireless', 'write', 'uci'), block: await may('firewall', 'write', 'uci') }; }
   const main = (dump.interface || []).find(i => i.up && i.route?.some(r => r.target === '0.0.0.0' && r.mask === 0));
   const name = main?.l3_device || 'br-lan', st = devs[name]?.stats;
   let down = null, up = null, ms = 0;
@@ -212,7 +218,16 @@ async function openwrtStatus(s) {
   for (const i of dump.interface || []) if (i.interface !== 'loopback') add('Network: ' + i.interface, [['Status', i.up ? 'Up' : 'Down'], ['Type', i.proto], ['Address', i['ipv4-address']?.map(a => a.address + '/' + a.mask).join(', ')],
     ['Gateway', i.route?.find(r => r.target === '0.0.0.0')?.nexthop], ['DNS', i['dns-server']?.join(', ')]]);
   for (const [k, d] of Object.entries(devs)) if (d.link?.speed > 0) add('Port: ' + k, [['Link', d.link.carrier ? 'Connected' : 'No cable'], ['Speed', d.link.speed + ' Mbps'], ['Mode', d.link.duplex], ['MAC address', d.mac]]);
-  return { ms, link, can: s.can, sets, total: st ? { down: st.rx_bytes, up: st.tx_bytes, name } : null, gateway: main?.route?.find(r => r.target === '0.0.0.0')?.nexthop || '', model: board.model || 'OpenWrt', firmware: board.release?.description || '', uptime: info.uptime ?? null,
+  // The real sockets. A port sends what its device downloads; the internet port receives it.
+  const real = Object.keys(devs).filter(k => /^(lan|wan)\d*$/i.test(k)), jacks = (real.length ? real : Object.keys(devs).filter(k => /^eth\d$/.test(k) && devs[k].link?.speed != null)).sort().map(k => {
+    const d = devs[k], wan = /^wan/i.test(k), on = !!d.link?.carrier, v = portRate(s, k, d.stats?.rx_bytes, d.stats?.tx_bytes);
+    return { name: k.replace(/^(lan|wan)(\d*)$/i, (m, a, n) => a.toUpperCase() + (n && ' ' + n)), kind: wan ? 'wan' : 'lan', on, speed: on && d.link.speed > 0 ? d.link.speed : null, down: on ? wan ? v.rx : v.tx : 0, up: on ? wan ? v.tx : v.rx : 0 }; });
+  // Blocking works only where this device really is the way to the internet, not as a plain extender.
+  const rules = Object.entries(fw || {}), routes = !!main && !/^br-lan/.test(name), blocks = fw && routes && s.can.block ? rules.filter(([k, x]) => /^mynet_[0-9a-f]{12}$/.test(k) && x.enabled !== '0').map(([k]) => k.slice(6).toUpperCase().match(/../g).join(':')) : null;
+  const forwards = fw && rules.filter(([, x]) => x['.type'] === 'redirect' && x.target !== 'SNAT' && x.enabled !== '0').map(([, x]) => ({ name: String(x.name || ''), port: String(x.src_dport || 'all'), to: String(x.dest_ip || 'this router') }));
+  const audit = { forwards, openWifi: Object.values(radios).some(r => r.config) ? Object.values(radios).flatMap(r => r.up ? r.interfaces || [] : []).filter(n => (!n.config?.mode || n.config.mode === 'ap') && n.config?.encryption === 'none').map(n => n.config.ssid || 'Hidden') : null };
+  const finger = { 'Port forwards': forwards && forwards.map(x => x.port + ' to ' + x.to).sort().join(', '), 'Firewall rules': fw && rules.filter(([k, x]) => x['.type'] === 'rule' && !/^mynet_/.test(k)).map(([, x]) => String(x.name || 'rule') + ' ' + (x.enabled === '0' ? 'off' : 'on')).sort().join(', '), DNS: main?.['dns-server'] ? [...main['dns-server']].sort().join(', ') : null };
+  return { ms, link, can: s.can, jacks, blocks, routes, audit, finger, sets, total: st ? { down: st.rx_bytes, up: st.tx_bytes, name } : null, gateway: main?.route?.find(r => r.target === '0.0.0.0')?.nexthop || '', model: board.model || 'OpenWrt', firmware: board.release?.description || '', uptime: info.uptime ?? null,
     memory: m ? Math.round((1 - (m.available ?? m.free) / m.total) * 100) : null,
     disk: disk?.total ? Math.round(disk.used / disk.total * 100) : null, load: info.load ? (info.load[0] / 65536).toFixed(2) : null, details, wifi, down, up, devices };
 }
@@ -245,6 +260,31 @@ async function setRadio(s, id, on) {
     }
     await ubus(s, 'uci', 'rollback').catch(() => {}); s.slow = null;
     throw new Refused('The change did not work well, so the router put its old settings back.');
+  } finally { radioBusy = false; }
+}
+
+// Blocks or unblocks devices with one named firewall rule each. The router undoes it by itself after
+// 60 seconds unless we confirm, and we confirm only when the internet route is still there.
+async function wrtBlock(s, macs, on) {
+  if (radioBusy) throw new Refused('Another change is still running.'); radioBusy = true;
+  try {
+    const rules = async () => (await ubus(s, 'uci', 'get', { config: 'firewall' })).values || {}, idOf = m => 'mynet_' + m.replace(/:/g, '').toLowerCase(), old = await rules(); let n = 0;
+    const route = async () => ((await ubus(s, 'network.interface', 'dump')).interface || []).some(i => i.up && i.route?.some(r => r.target === '0.0.0.0' && r.mask === 0)), had = await route();
+    try {
+      for (const m of macs) {
+        const x = old[idOf(m)];
+        if (on && !x) { await ubus(s, 'uci', 'add', { config: 'firewall', type: 'rule', name: idOf(m), values: { name: 'My Network block ' + m, src: '*', dest: '*', src_mac: m, proto: 'all', target: 'REJECT' } }); n++; }
+        else if (on && x.enabled === '0') { await ubus(s, 'uci', 'set', { config: 'firewall', section: idOf(m), values: { enabled: '1' } }); n++; }
+        else if (!on && x) { await ubus(s, 'uci', 'delete', { config: 'firewall', section: idOf(m) }); n++; }
+      }
+    } catch (e) { await ubus(s, 'uci', 'revert', { config: 'firewall' }).catch(() => {}); throw e; }
+    if (n) {
+      await ubus(s, 'uci', 'apply', { rollback: true, timeout: 60 }); let good = false;
+      for (let i = 0; i < 6 && !good; i++) { await later2(4000); good = await route().then(x => x || !had, () => false); }
+      if (!good) { await ubus(s, 'uci', 'rollback').catch(() => {}); s.slow = null; throw new Refused('The change did not work well, so the router put its old settings back.'); }
+      await ubus(s, 'uci', 'confirm');
+    }
+    const now = await rules(); s.slow = null; return macs.map(m => !!now[idOf(m)] && now[idOf(m)].enabled !== '0');
   } finally { radioBusy = false; }
 }
 
@@ -356,7 +396,7 @@ async function otherStatus(s) {
     { title: 'Internet', items: [['Status', w.state], ['Address', w.ip], ['Line speed down', mbps(w.down)], ['Line speed up', mbps(w.up)]] },
     { title: 'What this router shares', items: [['Total speed', count ? 'Yes' : 'No. Turn on UPnP in the router to see it'], ['Devices', near ? 'Yes' : 'No. This app is on another network'], ['Speed per device', 'No']] }]
     .map(g => ({ ...g, items: g.items.filter(i => i[1]) })).filter(g => g.items.length);
-  return { netlink: s.netlink, ms: 0, total: count ? { down: count.rx, up: count.tx, name: 'upnp', wrap: true, since } : null, counted: !!count, near, internet: w.state || (quality.online == null ? '' : quality.online ? 'Connected' : 'Down'),
+  return { netlink: s.netlink, audit: { upnp: s.upnp?.wan ? true : null }, ms: 0, total: count ? { down: count.rx, up: count.tx, name: 'upnp', wrap: true, since } : null, counted: !!count, near, internet: w.state || (quality.online == null ? '' : quality.online ? 'Connected' : 'Down'),
     ip: w.ip, uptime: since, firmware: u?.model || u?.name || '', gateway: '', wifi: [], down, up, details,
     devices: [...devices].filter(([mac]) => !skip.has(mac) && mac !== s.mac).map(([mac, x]) => ({ name: x.name, ip: x.ip, mac, link: 'Home network', signal: '', time: '', up: null, down: null, ms: 0 })) };
 }
@@ -395,25 +435,99 @@ const items = (html, list) => [...html.matchAll(new RegExp(list + '\\.push\\(new
 const cells = html => Object.fromEntries([...html.matchAll(/<th[^<]*?(?:>|(?=\s[A-Z]))\s*([A-Z][^<>]*?)\s*<\/th>\s*<td[^>]*>([\s\S]*?)<\/td>/g)].map(m => [text(m[1]), text(m[2])]));
 const upMac = m => { const x = String(m || '').replace(/[^0-9a-f]/gi, '').toUpperCase(); return x.length === 12 ? x.match(/../g).join(':') : ''; };
 const num1 = v => /\d/.test(v || '') ? parseFloat(/-?\d[\d.]*/.exec(v)[0]) : null;
+// One conversation with the router at a time, so reading never mixes with a change.
+const inTurn = (s, job) => { const p = (s.line || Promise.resolve()).then(job); s.line = p.catch(() => {}); return p; };
+const attrOf = (tagText, n) => { const m = new RegExp('\\s' + n + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s"\'>]*))', 'i').exec(tagText); return m ? (m[1] ?? m[2] ?? m[3] ?? '').replace(/&(?:#(\d+)|(\w+));/g, (x, d, w) => d ? String.fromCodePoint(+d) : ENT[w] ?? x) : null; };
+const hguToken = html => (/name=['"]?csrftoken['"]?[^>]*value=['"]([^'"]*)['"]/i.exec(html) || [])[1] || '';
+async function hguSend(s, to, from, fields) {
+  const r = await hgu(s, to, { method: 'POST', headers: { Referer: s.base + from }, body: new URLSearchParams(fields) });
+  if (isHguLogin(r.html)) throw new LoggedOut(); if (r.status >= 400) throw new Refused('The router did not accept this.');
+}
+// Its Wi-Fi networks: number 0 and 1, usually 5 GHz and 2.4 GHz.
+function hguNets(html) {
+  const get = (n, i) => { const m = [...html.matchAll(new RegExp(n + '\\[' + i + '\\]\\s*=\\s*(?:\'((?:[^\'\\\\]|\\\\.)*)\'|(\\d+))', 'g'))].at(-1); return m ? m[1] ?? m[2] : null; };
+  return [0, 1].map(i => ({ i, name: get('ssid_drv', i), band: { 1: '2.4 GHz', 2: '5 GHz' }[get('Band2G5GSupport', i)], off: get('wlanDisabled', i), channel: get('channel_drv', i) })).filter(n => n.band && n.off != null).map(n => ({ i: n.i, name: n.name || n.band, band: n.band, channel: n.channel || '–', on: n.off === '0' }));
+}
+// Fills in the router's own Wi-Fi form with the values it shows, as its page does.
+function hguWifiForm(html, i) {
+  const out = {}, last = html.slice(html.lastIndexOf('<script')), set = (n, how) => (new RegExp('wlanSetup\\.' + n + '\\.' + how + '\\s*=\\s*"?(\\d+)').exec(last) || [])[1];
+  const boxes = new Map([...html.matchAll(/<input\b[^>]*>/gi)].map(m => [attrOf(m[0], 'name'), m[0]])), value = n => attrOf(boxes.get(n) || '', 'value') || '', picks = {};
+  for (const [, head, body] of html.matchAll(/<select\b([^>]*)>([\s\S]*?)<\/select>/gi)) { const n = attrOf(' ' + head, 'name'), all = [...body.matchAll(/<option\b([^>]*)>/gi)].map(m => ({ v: attrOf(' ' + m[1], 'value') || '', on: /\bselected\b/i.test(m[1]) })), at = set(n, 'selectedIndex'); picks[n] = set(n, 'value') ?? (at != null ? all[+at]?.v : null) ?? (all.find(o => o.on) || all[0])?.v ?? ''; }
+  const ssid = value('ssid'), chan = ([...html.matchAll(/defaultChan\s*=\s*(\d+)/g)].at(-1) || [])[1], band = +picks.band, two = value('Band2G5GSupport') === '1';
+  if (value('wlan_idx') !== String(i)) throw new Refused('The router opened another Wi-Fi than the one you chose, so nothing was changed.');
+  // Without these the Wi-Fi could not be turned on again in the same way.
+  if (!ssid || /[^\x20-\x7e]/.test(ssid) || !Number.isInteger(band) || picks.band === '' || chan == null || !picks.regdomain_demo) throw new Refused('This router’s Wi-Fi page is different from the one this app knows, so nothing was changed.');
+  const b = band + 1; let basic = b & 1 ? 15 : 0, oper = basic; if (b & 6) { oper |= 0xff0; if (!(b & 1)) basic = 0x1f0; } if (b & 8) { if (!(b & 3)) oper |= 0xfff; basic = b & 1 ? 15 : b & 2 ? 0x1f0 : 15; } oper |= basic;
+  const same = { 'submit-url': value('submit-url') || '/admin/wlbasic.asp', save: 'Apply Changes' }, tail = { wlan_idx: String(i), Band2G5GSupport: value('Band2G5GSupport'), wlanBand2G5GSelect: value('wlanBand2G5GSelect'), dfs_enable: value('dfs_enable'), csrftoken: hguToken(html) };
+  Object.assign(out, { band: picks.band, mode: picks.mode || '0', ssid }); for (const n of ['wlHide', 'wl_access', 'wl_wmm_func', 'shortGI0', 'powerincrease', 'powersaving']) if (/\schecked\b/i.test(boxes.get(n) || '')) out[n] = 'ON';
+  Object.assign(out, { chanwid: picks.chanwid, ...(two && chan !== '0' && { ctlband: picks.ctlband }), chan, txpower: picks.txpower, wl_limitstanum: picks.wl_limitstanum || '0', wl_stanum: value('wl_stanum'), regdomain_demo: picks.regdomain_demo });
+  return { on: { ...out, ...same, basicrates: String(basic), operrates: String(oper), ...tail }, off: { wlanDisabled: 'ON', wl_limitstanum: picks.wl_limitstanum || '0', wl_stanum: value('wl_stanum'), ...same, basicrates: '0', operrates: '0', ...tail } };
+}
+async function hguWifi(s, band, on) {
+  const read = async () => hguNets(await hguPage(s, 'status_wlan_info_11n.asp', /RSSI/)).find(n => n.band === band), net = await read(); if (!net) throw new Refused('This router does not show this Wi-Fi.');
+  if (net.on === on) return true;
+  if (!on && ownMacs().some(m => s.mid?.wifi.has(m))) throw new Refused('My Network itself uses this router’s Wi-Fi. Turning it off could cut it off for good.');
+  await hgu(s, '/boaform/formWlanRedirect?redirect-url=/wlbasic.asp&wlan_idx=' + net.i);
+  const form = hguWifiForm(await hguPage(s, 'wlbasic.asp', /formWlanSetup/), net.i); let sent = null;
+  try { await hguSend(s, '/boaform/admin/formWlanSetup', '/wlbasic.asp', on ? form.on : form.off); } catch (e) { if (e instanceof LoggedOut || e instanceof Refused) throw e; sent = e; }      // it can take long to answer
+  for (const ms of [2000, 5000, 8000, 10000]) { await later2(ms); if ((await read().catch(() => null))?.on === on) return true; }
+  if (sent) throw sent; return false;
+}
+// The router's own list of blocked devices. This app never turns that list on by itself:
+// in white list mode an empty list would lock everybody out of the router.
+const hguFilter = html => ({ on: /macFilterEnble\s*=\s*true/.test(html), black: /macFilterMode\s*=\s*false/.test(html), rules: [...html.matchAll(/push\(new it_nr\("([^"]*)"((?:,\s*new it\("\w+",\s*(?:"[^"]*"|-?\d+)\))*)\)\)/g)].map(m => ({ name: m[1], kv: [...m[2].matchAll(/new it\("(\w+)",\s*(?:"([^"]*)"|(-?\d+))\)/g)].map(x => [x[1], x[2] ?? +x[3]]) })).map(r => ({ ...r, mac: upMac(r.kv.find(x => x[0] === 'mac')?.[1]) })) });
+const hguList = html => { const x = hguFilter(html); return x.on && x.black ? x.rules.map(r => r.mac).filter(Boolean) : null; };
+const packed = v => typeof v === 'number' ? 'i' + v + 'e' : v.length + ':' + v;
+async function hguBlock(s, macs, on) {
+  const LIST = 'secu_macfilter_src.asp', page = () => hguPage(s, LIST, /formRteMacFilter/); let html = await page();
+  for (const mac of macs) {
+    const x = hguFilter(html), has = x.rules.filter(r => r.mac === mac); if (!x.on || !x.black) throw new Refused(hguWhy(s, x)); if (on === !!has.length) continue;
+    if (on) await hguSend(s, '/boaform/admin/formRteMacFilter', '/secu_macfilter_src_add.asp', { mac: mac.replace(/:/g, '-').toLowerCase(), action: 'ad', 'submit-url': '/' + LIST, csrftoken: hguToken(await hguPage(s, 'secu_macfilter_src_add.asp', /formRteMacFilter/)) });
+    else await hguSend(s, '/boaform/admin/formRteMacFilter', '/' + LIST, { macFilterEnble: 'on', macFilterMode: 'off', action: 'rm', bcdata: 'l' + has.map(r => 'd' + [['name', r.name], ...r.kv].map(([k, v]) => packed(k) + packed(v)).join('') + 'e').join('') + 'e', 'submit-url': s.base + '/' + LIST, csrftoken: hguToken(html) });
+    await later2(1000); html = await page();
+  }
+  s.filter = hguFilter(html); const now = hguList(html) || []; return macs.map(m => now.includes(m));
+}
+const hguWhy = (s, x) => !x ? 'This Netlink has no list of blocked devices that this app knows.' : !x.on ? 'To block devices, turn on the router’s own block list once. Open ' + s.base + '/secu_macfilter_src.asp, choose Enable and keep BlackList. Never apply an empty Whitelist: it locks everybody out.' : 'The router’s MAC filter is not in BlackList mode. This app does not touch it, because a white list can lock everybody out.';
+async function hguReboot(s) {
+  const html = await hguPage(s, 'mgm_dev_reboot.asp', /formReboot/);
+  try { await hguSend(s, '/boaform/admin/formReboot', '/mgm_dev_reboot.asp', { 'submit-url': '/mgm_dev_reboot.asp', csrftoken: hguToken(html) }); } catch (e) { if (e instanceof LoggedOut || e instanceof Refused) throw e; }      // no answer: it is already restarting
+}
+// Reads the safety pages. Nothing is changed.
+const SERVICES = { telnet: 'Telnet', ftp: 'FTP', web: 'its web page', https: 'its web page (HTTPS)', ssh: 'SSH', tftp: 'TFTP' };
+async function hguAudit(s) {
+  const get = (p, mark) => hguPage(s, p, mark).catch(() => null), flag = (h, re) => h == null ? null : re.test(h), picked = (h, name) => h == null ? null : [...h.matchAll(/<input\b[^>]*>/gi)].some(m => attrOf(m[0], 'name') === name && attrOf(m[0], 'value') === '1' && /\schecked\b/i.test(m[0]));
+  const acc = await get('rmtacc.asp', /formSAC/), level = await get('secu_firewall_level.asp', /filterLevel/), dos = await get('secu_firewall_dosprev.asp', /dosEnble/), upnp = await get('app_upnp.asp', /formUpnp/), dmz = await get('fw-dmz.asp', /dmzcap/), nat = await get('app_nat_vrtsvr_cfg.asp', /formVrtsrv/), mac = await get('secu_macfilter_src.asp', /formRteMacFilter/);
+  s.filter = mac && hguFilter(mac);
+  return { t: Date.now(), remote: acc && Object.keys(SERVICES).filter(x => new RegExp('\\bw_' + x + '\\.checked\\s*=\\s*(true|1)').test(acc) || [...acc.matchAll(/<input\b[^>]*>/gi)].some(m => attrOf(m[0], 'name') === 'w_' + x && /\schecked\b/i.test(m[0]))),
+    low: flag(level, /filterLevel\s*=\s*0/), dosOff: flag(dos, /dosEnble\s*=\s*false/), upnp: picked(upnp, 'daemon'), dmz: picked(dmz, 'dmzcap'),
+    forwards: nat && hguFilter(nat).rules.map(r => Object.fromEntries(r.kv)).filter(x => +x.enable === 1).map(x => ({ name: String(x.svrName || ''), port: x.wanStartPort === x.wanEndPort ? String(x.wanStartPort) : x.wanStartPort + '-' + x.wanEndPort, to: String(x.serverIp || '') })) };
+}
 async function hguStatus(s) {
   const [ip] = router(s.k).address.split(':'), t = Date.now();
   // One page at a time, to go easy on the router. Only status pages are read.
   const pon = cells(await hguPage(s, 'status_epon.asp', /Rx Power/i)), rx = +pon['Rx Bytes'], tx = +pon['Tx Bytes'];
+  const lan = await hguPage(s, 'status_ethernet_info.asp', /ethers/);
   if (!s.mid || t - s.mid.t > 15000) {
-    const lan = await hguPage(s, 'status_ethernet_info.asp', /ethers/), wl = await hguPage(s, 'status_wlan_info_11n.asp', /RSSI/);
+    const wl = await hguPage(s, 'status_wlan_info_11n.asp', /RSSI/);
     const wifi = new Map(); for (const [row] of wl.matchAll(/<tr class="tbl_body">[\s\S]*?<\/tr>/g)) { const c = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(m => text(m[1])), mac = upMac(c[0]); if (mac && /^-?\d+$/.test(c[4])) wifi.set(mac, +c[4]); }
-    s.mid = { t, wifi, ports: items(lan, 'ethers'), leases: new Map(items(lan, 'clts').map(c => [upMac(c.macAddr), { ip: c.ipAddr, name: /^(wlan|eth|br|usb)\d*$|^unknown$/i.test(c.devname) ? '' : c.devname }])), link: [...lan.matchAll(/(Port_\d+)\s*(?:<[^>]*>\s*)+(\w+)\s*(?:<[^>]*>\s*)+(\d+\s*M)?/g)].map(m => [m[1].replace('_', ' '), m[2] === 'up' ? 'Connected' + (m[3] ? ', ' + m[3].replace(/\s*M$/, ' Mbps') : '') : 'No cable']) };
+    s.mid = { t, wifi, nets: hguNets(wl) };
   }
+  const ports = items(lan, 'ethers'), leases = new Map(items(lan, 'clts').map(c => [upMac(c.macAddr), { ip: c.ipAddr, name: /^(wlan|eth|br|usb)\d*$|^unknown$/i.test(c.devname) ? '' : c.devname }])), link = [...lan.matchAll(/(Port_\d+)\s*(?:<[^>]*>\s*)+(\w+)\s*(?:<[^>]*>\s*)+(\d+\s*M)?/g)].map(m => [m[1].replace('_', ' '), m[2] === 'up' ? 'Connected' + (m[3] ? ', ' + m[3].replace(/\s*M$/, ' Mbps') : '') : 'No cable']);
+  const jacks = [{ name: 'Fibre', kind: 'fibre', on: /^registered/i.test(pon['Connect state'] || ''), speed: null, down: null, up: null }, ...link.map(([name, state]) => { const p = ports.find(x => x.ifname.replace('_', ' ') === name), on = state !== 'No cable', v = portRate(s, name, +p?.rx_bytes, +p?.tx_bytes); return { name: name.replace('Port', 'LAN'), kind: 'lan', on, speed: parseInt(/(\d+) Mbps/.exec(state)?.[1]) || null, down: on ? v.tx : 0, up: on ? v.rx : 0 }; })];
   if (!s.slow || t - s.slow.t > 60000) s.slow = { t, info: cells(await hguPage(s, 'status_device_basic_info.asp', /Firmware Version/i)), wan: items(await hguPage(s, 'status_net_connet_info.asp', /WAN Status/i), 'links') };
   if (t - (s.scanned || 0) > SCAN) { s.scanned = t; const job = scanNow(s, ip); if (!s.first) { s.first = true; await job; } }
-  const { wifi, leases, ports, link } = s.mid, { info, wan } = s.slow, net = wan.find(w => w.strStatus === 'up' && w.gateway) || wan[0] || {}, ok = Number.isFinite(rx) && Number.isFinite(tx); let down = null, up = null;
+  s.turns = (s.turns || 0) + 1; if (s.turns > 1 && t - (s.audit?.t || 0) > (process.env.POLL ? 900 : 600000)) s.audit = await hguAudit(s);
+  const { wifi, nets } = s.mid, { info, wan } = s.slow, net = wan.find(w => w.strStatus === 'up' && w.gateway) || wan[0] || {}, ok = Number.isFinite(rx) && Number.isFinite(tx); let down = null, up = null;
   if (ok) {
     const now = { t: Date.now(), rx, tx }, l = s.marks.at(-1); if (l && (rx < l.rx || tx < l.tx)) s.marks = [];
     s.marks.push(now); while (s.marks.length > 2 && now.t - s.marks[1].t >= 10000) s.marks.shift();
     const a = s.marks[0]; if (now.t > a.t) { down = (rx - a.rx) * 8000 / (now.t - a.t); up = (tx - a.tx) * 8000 / (now.t - a.t); }
   }
+  Object.assign(jacks[0], { down, up }); const a = s.audit, w = a?.forwards;
   const names = new Map(found.trackers.filter(x => x.name).map(x => [x.mac, x.name])), macs = new Set([...wifi.keys(), ...s.seen.keys()]), power = v => /-?\d/.test(v || '') ? (+/-?[\d.]+/.exec(v)[0]).toFixed(1) + ' dBm' : '', gb = v => v ? (v / 1e9).toFixed(1) + ' GB' : ''; macs.delete(s.mac);
-  return { ms: 0, total: ok ? { down: rx, up: tx, name: 'pon' } : null, counted: ok, near: true, internet: net.strStatus === 'up' ? 'Connected' : wan.length ? 'Down' : '', ip: net.ipAddr || '', uptime: null, fibre: power(pon['Rx Power']), fibreMore: { sent: num1(pon['Tx Power']), temp: num1(pon.Temperature), volt: num1(pon.Voltage), current: num1(pon['Bias Current']), errors: num1(pon['Rx FEC Error Frame']) == null && num1(pon['Rx HEC Error Frame']) == null ? null : (num1(pon['Rx FEC Error Frame']) || 0) + (num1(pon['Rx HEC Error Frame']) || 0), lost: num1(pon['Tx Lose Frame']), state: /^registered/i.test(pon['Connect state'] || '') ? 'Connected' : pon['Connect state'] || '' }, gateway: '', firmware: info['Firmware Version'] || '', wifi: [], down, up,
+  return { ms: 0, total: ok ? { down: rx, up: tx, name: 'pon' } : null, counted: ok, near: true, internet: net.strStatus === 'up' ? 'Connected' : wan.length ? 'Down' : '', ip: net.ipAddr || '', uptime: null, fibre: power(pon['Rx Power']), fibreMore: { sent: num1(pon['Tx Power']), temp: num1(pon.Temperature), volt: num1(pon.Voltage), current: num1(pon['Bias Current']), errors: num1(pon['Rx FEC Error Frame']) == null && num1(pon['Rx HEC Error Frame']) == null ? null : (num1(pon['Rx FEC Error Frame']) || 0) + (num1(pon['Rx HEC Error Frame']) || 0), lost: num1(pon['Tx Lose Frame']), state: /^registered/i.test(pon['Connect state'] || '') ? 'Connected' : pon['Connect state'] || '' }, gateway: '', firmware: info['Firmware Version'] || '', down, up, jacks, audit: a, blocks: s.filter?.on && s.filter.black ? s.filter.rules.map(r => r.mac).filter(Boolean) : null, wifi: nets.map(n => ({ name: n.name, band: n.band, channel: n.on ? n.channel : '–', status: n.on ? 'Enabled' : 'Disabled' })),
+    finger: a && { 'Remote access': a.remote && (a.remote.join(', ') || 'closed'), Firewall: a.low == null ? null : a.low ? 'Low' : 'High', 'Attack protection': a.dosOff == null ? null : a.dosOff ? 'off' : 'on', UPnP: a.upnp == null ? null : a.upnp ? 'on' : 'off', DMZ: a.dmz == null ? null : a.dmz ? 'on' : 'off', 'Port forwards': w && (w.map(x => x.port + ' to ' + x.to).sort().join(', ') || 'none'), DNS: [net.dns1, net.dns2].filter(Boolean).sort().join(', ') || null },
     details: [{ title: 'Router', items: [['Model', info['Device model']], ['Hardware', info['Hardware Version']], ['Firmware', info['Firmware Version']]] },
       { title: 'Fibre', items: [['State', pon['Connect state']], ['Signal received', power(pon['Rx Power'])], ['Signal sent', power(pon['Tx Power'])], ['Temperature', /\d/.test(pon.Temperature || '') ? parseFloat(pon.Temperature).toFixed(0) + ' °C' : ''], ['Voltage', num1(pon.Voltage) == null ? '' : num1(pon.Voltage).toFixed(2) + ' V'], ['Laser current', num1(pon['Bias Current']) == null ? '' : num1(pon['Bias Current']).toFixed(1) + ' mA'], ['FEC errors', pon['Rx FEC Error Frame']], ['HEC errors', pon['Rx HEC Error Frame']], ['Lost when sending', pon['Tx Lose Frame']], ['Alarm', pon['EPON Alarm Info']]] },
       { title: 'Internet', items: [['Status', net.strStatus], ['Type', net.protocol], ['Address', net.ipAddr], ['DNS', [net.dns1, net.dns2].filter(Boolean).join(', ')]] },
@@ -449,11 +563,11 @@ const KINDS = {
   cudy: { login: cudyLogin, status: cudyStatus, logout: s => cudyFetch(s, LUCI + 'admin/logout'), user: 'admin' },
   openwrt: { login: openwrtLogin, status: openwrtStatus, logout: s => ubus(s, 'session', 'destroy'), user: 'root' },
   other: { login: async (base, password, user, k) => ({ k, seen: new Map(), marks: [], bad: 0 }), status: otherStatus, logout: async () => {}, user: '' },
-  netlink: { login: hguLogin, status: hguStatus, logout: async () => {}, user: 'admin' }
+  netlink: { login: hguLogin, status: s => inTurn(s, () => hguStatus(s)), logout: async () => {}, user: 'admin' }
 };
 const open = k => router(k)?.kind === 'other';       // needs no login
 const plainAddress = a => String(a || '').trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
-const settings = load('settings.json', { devices: {}, events: [], jobs: [], outages: [], tests: [], paused: {}, extras: [], rules: [], auto: { on: HA, time: '03:30' }, weekly: { on: true }, month: { limit: 0, day: 1, router: '' }, heal: { on: false, router: '', wait: 10 }, daily: { on: false, time: '21:00' }, mqtt: { on: false } });
+const settings = load('settings.json', { devices: {}, events: [], jobs: [], outages: [], tests: [], paused: {}, extras: [], rules: [], auto: { on: HA, time: '03:30' }, weekly: { on: true }, month: { limit: 0, day: 1, router: '' }, heal: { on: false, router: '', wait: 10 }, daily: { on: false, time: '21:00' }, mqtt: { on: false }, guard: { change: true, cameras: false, upload: 0 }, fine: {}, finger: {} });
 // A copy made for someone else (shared.txt) starts empty.
 settings.routers ??= fs.existsSync(path.join(__dirname, 'shared.txt')) ? [] : [
   { id: 'cudy', kind: 'cudy', name: 'Cudy WR3000', address: plainAddress(HA ? OPT.cudy_address : process.env.CUDY || '192.168.10.1') },
@@ -514,7 +628,7 @@ async function ha(p, body) {
   return r.text();
 }
 // Finds the switches and buttons that the Cudy integration made.
-const FIND = `{% set ns = namespace(o=[]) %}{% for s in (states.switch | list) + (states.button | list) if s.entity_id is search('_wifi_(2_4g|5g)_enabled$|_internet_access$|^button\\..*_reboot$') %}{% set ns.o = ns.o + [[s.entity_id, s.state, (device_attr(s.entity_id, 'name_by_user') or device_attr(s.entity_id, 'name') or '') | string, (device_attr(s.entity_id, 'connections') | string) ~ ' ' ~ (device_attr(s.entity_id, 'identifiers') | string)]] %}{% endfor %}{{ ns.o | to_json }}`;
+const FIND = `{% set ns = namespace(o=[]) %}{% for s in (states.switch | list) + (states.button | list) if s.entity_id is search('_wifi_(2_4g|5g)_enabled$|_internet_access$|_blocked$|_allowed_on_network$|_block_internet$|^button\\..*_reboot$') %}{% set ns.o = ns.o + [[s.entity_id, s.state, (device_attr(s.entity_id, 'name_by_user') or device_attr(s.entity_id, 'name') or '') | string, (device_attr(s.entity_id, 'connections') | string) ~ ' ' ~ (device_attr(s.entity_id, 'identifiers') | string)]] %}{% endfor %}{{ ns.o | to_json }}`;
 // All switches, choices and buttons on the same Home Assistant device as the Wi-Fi switches.
 const FIND_ALL = ids => `{% set ns = namespace(o=[]) %}{% for e in ${JSON.stringify(ids)} %}{% for x in device_entities(device_id(e)) if x.split('.')[0] in ['switch', 'select', 'button'] and states[x] is not none %}{% set ns.o = ns.o + [[e, x, states(x), (state_attr(x, 'friendly_name') or x) | string, state_attr(x, 'options') or []]] %}{% endfor %}{% endfor %}{{ ns.o | to_json }}`;
 // Other brands: devices whose web address is the router, or that have a restart button, and what router integrations track.
@@ -524,13 +638,14 @@ const found = { t: 0, boxes: {}, clients: {}, others: {}, choices: [], trackers:
 async function findControls() {
   if (!HA) return;
   try {
-    const boxes = {}, clients = {}, list = JSON.parse(await ha('/template', { template: FIND }));
+    const boxes = {}, clients = {}, twice = new Set(), list = JSON.parse(await ha('/template', { template: FIND }));
     for (const [id, state, name, ids] of list) {
       const w = /^switch\.(.+)_wifi_(2_4g|5g)_enabled$/.exec(id);
       if (w) { const b = boxes[w[1]] ??= { name, wifi: {} }; b.wifi[w[2] === '5g' ? '5 GHz' : '2.4 GHz'] = { id, state }; }
-      const mac = /_internet_access$/.test(id) && /([0-9a-f]{2}[:-]){5}[0-9a-f]{2}/i.exec(ids);
-      if (mac) clients[mac[0].replace(/-/g, ':').toUpperCase()] = { id, state };
+      const inv = /_(blocked|block_internet)$/.test(id), mac = (inv || /_(internet_access|allowed_on_network)$/.test(id)) && /([0-9a-f]{2}[:-]){5}[0-9a-f]{2}/i.exec(ids);
+      if (mac) { const m = mac[0].replace(/-/g, ':').toUpperCase(); if (clients[m]) twice.add(m); clients[m] = { id, state, ...(inv && { inv }) }; }      // inv: on means blocked
     }
+    for (const m of twice) delete clients[m];        // several switches for one address: they belong to the router, not to one device
     for (const [id, state] of list) { const b = /^button\.(.+)_reboot$/.exec(id); if (b && boxes[b[1]]) boxes[b[1]].reboot = { id, state }; }
     const firsts = Object.values(boxes).map(b => Object.values(b.wifi)[0].id).filter(x => /^[a-z0-9_.]+$/.test(x));
     if (firsts.length) for (const [from, id, state, name, options] of JSON.parse(await ha('/template', { template: FIND_ALL(firsts) }))) {
@@ -572,7 +687,16 @@ async function settled(pick, want) {
   }
   return false;
 }
+// A change on the router itself, with its open login.
+async function onRouter(k, job) {
+  const a = active[k], net = router(k)?.kind === 'netlink'; if (!a?.data) throw new Refused('Log in to this router first.');
+  try { return await (net ? inTurn(a.s, () => job(a.s)) : job(a.s)); }
+  catch (e) { if (e instanceof LoggedOut) throw new Refused(net ? 'The router ended the login. Type its code again on the Dashboard, then try once more.' : 'This router did not allow it.'); throw e; }
+}
 async function setWifi(k, band, on) {
+  if (router(k)?.kind === 'netlink') {
+    const done = await onRouter(k, s => hguWifi(s, band, on)), a = active[k]; if (a) { a.s.mid = null; const w = a.data?.wifi.find(x => x.band === band); if (w && done) w.status = on ? 'Enabled' : 'Disabled'; } return done;
+  }
   const pick = () => boxOf(router(k) || {})?.wifi[band], e = pick();
   if (!usable(e)) throw new Refused('Home Assistant has no working switch for this Wi-Fi. Check the Cudy integration.');
   await turn(e.id, on);
@@ -580,11 +704,35 @@ async function setWifi(k, band, on) {
   if (active[k]) active[k].s.slow = null;          // read the Wi-Fi page again
   return done;
 }
+const ownMacs = () => Object.values(os.networkInterfaces()).flat().map(i => (i?.mac || '').toUpperCase()).filter(m => m && m !== '00:00:00:00:00:00');
+// Never blocked: this computer, your routers, and any address a router uses itself.
+function keepers() {
+  const macs = new Set(ownMacs()), ips = new Set(settings.routers.map(host));
+  for (const r of settings.routers) { const a = active[r.id]; if (a?.s?.mac) macs.add(a.s.mac); for (const g of a?.data?.details || []) if (!/dhcp/i.test(g.title)) for (const [k, v] of g.items) { if (/address|gateway|\bip\b/i.test(k) && !/start|end|range|pool/i.test(k)) for (const x of String(v).split(/[\s,/]+/)) if (/^\d+\.\d+\.\d+\.\d+$/.test(x)) ips.add(x); else if (upMac(x)) macs.add(upMac(x)); } }
+  return { has: (mac, ip) => macs.has(mac) || (!!ip && ips.has(ip)) || settings.devices[mac]?.type === 'router' };
+}
+// How this device can be blocked: a Home Assistant switch, or the router it is connected to.
+function blockOf(mac) {
+  const c = Object.hasOwn(found.clients, mac) ? found.clients[mac] : null; if (usable(c)) return { by: 'ha', off: c.state === (c.inv ? 'on' : 'off') };
+  const k = known(mac)?.router, a = active[k]; return a?.data?.blocks && !a.error ? { by: 'router', k, off: a.data.blocks.includes(mac) } : null;
+}
+function whyNot(k) {                                 // shown when blocking is not possible yet
+  const r = router(k), a = active[k]; if (!r) return 'The router of this device is no longer in the list.';
+  if (r.kind === 'netlink') return a?.data ? a.s.audit ? hguWhy(a.s, a.s.filter) : 'Reading the router’s block list…' : 'Log in to this router first.';
+  if (r.kind === 'openwrt') return !a?.data ? 'Log in to this router first.' : !a.data.routes ? 'This OpenWrt device only passes the network on. Block the device on your main router.' : 'This router’s login may not change its firewall.';
+  if (!HA) return r.kind === 'cudy' ? 'Blocking on a Cudy works in the Home Assistant app, through its Cudy integration.' : 'Blocking on this router works in the Home Assistant app, if Home Assistant has an integration for its brand.';
+  return r.kind === 'cudy' ? 'Home Assistant has no internet switch for this device yet. Turn on client controls in the options of the Cudy integration.' : 'Home Assistant has no block switch for this device. Add the integration for your router’s brand, see Controls.';
+}
+async function onItself(k, macs, pause) {
+  const done = await onRouter(k, s => (router(k).kind === 'netlink' ? hguBlock : wrtBlock)(s, macs, pause)), d = active[k]?.data;
+  if (d?.blocks) d.blocks = [...d.blocks.filter(m => !macs.includes(m)), ...macs.filter((m, i) => done[i])]; return done.filter(x => x !== pause).length;
+}
 async function setPause(mac, pause) {
-  const pick = () => found.clients[mac], e = pick();
-  if (!usable(e)) throw new Refused('Home Assistant has no internet switch for this device. On a Cudy, turn on client controls in its integration’s options.');
-  await turn(e.id, !pause);
-  return settled(pick, pause ? 'off' : 'on');
+  if (pause && keepers().has(mac, known(mac)?.ip)) throw new Refused('This is one of your routers, or the computer My Network runs on. Blocking it would cut you off.');
+  const b = blockOf(mac); if (!b) throw new Refused(whyNot(known(mac)?.router));
+  if (b.by === 'router') return !await onItself(b.k, [mac], pause);
+  const pick = () => found.clients[mac], e = pick(), on = e.inv ? pause : !pause;
+  await turn(e.id, on); return settled(pick, on ? 'on' : 'off');
 }
 
 async function setItem(r, id, value) {
@@ -595,17 +743,18 @@ async function setItem(r, id, value) {
   await turn(id, !!value); return settled(pick, value ? 'on' : 'off');
 }
 async function pauseGroup(group, pause, can) {
-  const macs = Object.keys(settings.devices).filter(m => settings.devices[m].group === group && known(m) && can(known(m).router)), list = macs.filter(m => usable(found.clients[m]));
-  if (!list.length) throw new Refused('Home Assistant has no internet switch for the devices in this group. On a Cudy, turn on client controls in its integration’s options.');
-  for (const m of list) await turn(found.clients[m].id, !pause);
-  const want = pause ? 'off' : 'on', left = () => list.filter(m => found.clients[m]?.state !== want);
-  for (const ms of [1500, 4000, 6000]) {
+  const macs = Object.keys(settings.devices).filter(m => settings.devices[m].group === group && known(m) && can(known(m).router)), keep = keepers(), able = macs.filter(m => blockOf(m) && !(pause && keep.has(m, known(m).ip))), list = able.filter(m => blockOf(m).by === 'ha'), own = {};
+  if (!able.length) throw new Refused(macs.length ? whyNot(known(macs[0]).router) : 'No device in this group.');
+  for (const m of able) { const b = blockOf(m); if (b.by === 'router') (own[b.k] ??= []).push(m); } let late = 0; for (const [k, some] of Object.entries(own)) late += await onItself(k, some, pause);
+  const want = m => (found.clients[m]?.inv ? pause : !pause) ? 'on' : 'off'; for (const m of list) await turn(found.clients[m].id, want(m) === 'on');
+  const left = () => list.filter(m => found.clients[m]?.state !== want(m));
+  if (list.length) for (const ms of [1500, 4000, 6000]) {
     await new Promise(r => setTimeout(r, process.env.POLL ? 50 : ms));
     await ha('/services/homeassistant/update_entity', { entity_id: left().map(m => found.clients[m]?.id).filter(Boolean) }).catch(() => {});
     await findControls(); if (!left().length) break;
   }
-  const skipped = macs.length - list.length;
-  return [left().length ? left().length + ' not confirmed yet.' : '', skipped ? skipped + ' without a switch, for example because they are offline.' : ''].filter(Boolean).join(' ');
+  const skipped = macs.length - able.length; late += left().length;
+  return [late ? late + ' not confirmed yet.' : '', skipped ? skipped + ' can’t be blocked, for example because they are offline.' : ''].filter(Boolean).join(' ');
 }
 
 // ---------- alerts ----------
@@ -623,7 +772,7 @@ function alertNew(list) {
   const line = d => `${nameOf(d.mac, d)}, IP ${clean(d.ip) || 'unknown'}, ${clean(d.link)}, MAC ${d.mac}, connected ${clock()}`;
   const id = list[0].mac.replace(/:/g, '');
   alertUser('new', list.length === 1 ? 'New device on your network' : list.length + ' new devices on your network', list.map(line).join('\n'),
-    list.length === 1 ? [{ action: 'MYNET_TRUST_' + id, title: 'Trust' }, { action: 'MYNET_PAUSE_' + id, title: 'Pause internet' }] : undefined);
+    list.length === 1 ? [{ action: 'MYNET_TRUST_' + id, title: 'Trust' }, { action: 'MYNET_PAUSE_' + id, title: 'Block internet' }] : undefined);
 }
 // The Trust and Pause buttons on the phone alert.
 function listen(wait = 5000) {
@@ -637,8 +786,8 @@ function listen(wait = 5000) {
     if (!a) return;
     const mac = a[2].match(/../g).join(':'); if (!Object.hasOwn(usage.known, mac)) return;
     if (a[1] === 'TRUST') { (settings.devices[mac] ??= {}).trusted = true; saveSettings(); return; }
-    try { await findControls(); const ok = await setPause(mac, true); alertUser('control', ok ? 'Internet paused' : 'Pause not confirmed', nameOf(mac)); }
-    catch (e) { alertUser('control', 'Could not pause ' + nameOf(mac), e instanceof Refused ? e.message : 'Home Assistant did not answer.'); }
+    try { await findControls(); const ok = await setPause(mac, true); alertUser('control', ok ? 'Internet blocked' : 'Block not confirmed', nameOf(mac)); }
+    catch (e) { alertUser('control', 'Could not block ' + nameOf(mac), e instanceof Refused ? e.message : 'Home Assistant did not answer.'); }
   };
   ws.onerror = () => {}; ws.onclose = () => setTimeout(listen, wait, Math.min(wait * 2, 300000));
 }
@@ -663,6 +812,19 @@ function gained(k, r, total, now) {
 }
 const plus = (o, x) => { o.down += (x.down || 0) * (x.ms || 0) / 8000; o.up += (x.up || 0) * (x.ms || 0) / 8000; };
 const onOpenwrt = () => new Set(settings.routers.filter(r => r.kind === 'openwrt').flatMap(r => (active[r.id]?.data?.devices || []).map(d => d.mac)));
+// More upload than usual can mean that a camera or computer is sending your data away.
+const rush = {};
+function watchUpload(d, now) {
+  const most = settings.guard.upload; if (!(most > 0) || !(d.up > 0) || !d.ms) return; const x = rush[d.mac] ??= { from: now, up: 0 }; if (now - x.from > 3600000) { x.from = now; x.up = 0; } x.up += d.up * d.ms / 8000;
+  if (x.up > most * 1e9 && x.day !== dayOf(now)) { x.day = dayOf(now); alertUser('security', nameOf(d.mac, d) + ' uploads a lot', 'About ' + (x.up / 1e9).toFixed(1) + ' GB within an hour. If you did not expect this, block it on the Security page.'); }
+}
+// Remembers the router's safety settings and tells you when they change.
+function noteChange(k, now) {
+  if (!now) return; const old = settings.finger[k], diff = Object.keys(now).filter(x => now[x] != null && old?.[x] !== now[x]), told = diff.filter(x => old?.[x] != null); if (!diff.length) return;
+  const cut = v => clean(String(v).replace(/,/g, ' ·')).slice(0, 60) || 'none'; settings.finger[k] = { ...old, ...Object.fromEntries(diff.map(x => [x, now[x]])) }; saveSettings();
+  if (told.length && settings.guard.change) alertUser('security', clean(router(k)?.name) + ': settings changed', told.map(x => x === 'Firewall rules' ? 'The list of firewall rules changed' : x + ': ' + cut(old[x]) + ' → ' + cut(now[x])).join('\n') + '\nIf this was not you or your provider, change the router’s password.');
+}
+const isCam = (mac, k) => { const o = settings.devices[mac] || {}; return o.type ? o.type === 'camera' : /cam|ezviz|hikvision|dahua|\bcs-|doorbell/i.test(o.name || k.name || ''); };
 function count(k, data) {
   const now = Date.now(), day = usage.days[dayOf(now)] ??= {}, r = day[k] ??= { down: 0, up: 0, dev: {} };
   if (data.total) gained(k, r, data.total, now); else plus(r, data);
@@ -670,7 +832,7 @@ function count(k, data) {
   const skip = router(k).kind === 'cudy' ? onOpenwrt() : new Set(), fresh = [];
   for (const d of data.devices) {
     if (!isMac(d.mac) || skip.has(d.mac)) continue;
-    plus(r.dev[d.mac] ??= { down: 0, up: 0 }, d);
+    plus(r.dev[d.mac] ??= { down: 0, up: 0 }, d); watchUpload(d, now);
     const old = usage.known[d.mac], on = (usage.on ??= {})[d.mac] ??= [], last = on.at(-1);
     if (last && now - last[1] < 180000) last[1] = now; else on.push([now, now]);
     while (on.length > 100 || (on[0] && now - on[0][1] > 7 * 86400000)) on.shift();
@@ -729,7 +891,7 @@ async function read(k) {
     const data = await KINDS[router(k).kind].status(a.s);
     if (active[k] !== a) return;
     a.data = { ...data, t: Date.now() }; a.error = null; a.good = Date.now();
-    count(k, data); noteLink(k, data.link); noteFibre(k, data.fibre);
+    count(k, data); noteLink(k, data.link); noteFibre(k, data.fibre); noteChange(k, data.finger);
   } catch (e) {
     if (active[k] !== a) return;
     if (e instanceof LoggedOut) {
@@ -838,10 +1000,10 @@ async function checkRest() {
     const a = active[r.id]; if (!a) continue;
     once('router-' + r.id, !!a.error && now - (a.good || now) > 120000, () => alertUser('router', clean(r.name) + ' is not answering', 'Last answer ' + clock(a.good) + '.'), () => alertUser('router', clean(r.name) + ' is answering again', clock()));
   }
-  for (const [mac, o] of Object.entries(settings.devices)) {
-    const k = known(mac);
-    if (k && o.watch && active[k.router]?.data && !active[k.router].error)
-      once('gone-' + mac, now - k.last > 180000, () => alertUser('device', nameOf(mac) + ' is offline', 'Last seen ' + clock(k.last) + '.'), () => alertUser('device', nameOf(mac) + ' is back online', clock()));
+  for (const [mac, k] of Object.entries(usage.known)) {
+    const o = settings.devices[mac] || {}, key = 'gone-' + mac, cam = settings.guard.cameras && !o.watch && isCam(mac, k);
+    if ((o.watch || cam) && active[k.router]?.data && !active[k.router].error)
+      once(key, now - k.last > (process.env.POLL ? 2500 : 180000) && (o.watch || !!told[key] || now - k.last < 3600000), () => alertUser('device', nameOf(mac) + ' is offline', 'Last seen ' + clock(k.last) + '.'), () => alertUser('device', nameOf(mac) + ' is back online', clock()));
     if (o.limit > 0) { const t = today(mac), key = 'limit-' + mac + dayOf(now); if (o.limitDay !== dayOf(now) && t.down + t.up > o.limit * 1e9) { o.limitDay = dayOf(now); alertUser('limit', nameOf(mac) + ' used more than ' + o.limit + ' GB today', 'About ' + ((t.down + t.up) / 1e9).toFixed(1) + ' GB so far.'); } }
   }
   for (const r of settings.routers) {
@@ -856,8 +1018,7 @@ async function checkRest() {
   }
   checkMonth(); await heal();
   weekly(); daily(); runRules();
-  if (!HA) return;
-  await findControls();
+  if (HA) await findControls();
   // Wi-Fi that must come back on. Kept on disk, so a restart does not forget it.
   for (const j of [...settings.jobs]) if (now >= j.at && router(j.router)) try {
     const ok = await setWifi(j.router, j.band, true);
@@ -866,29 +1027,29 @@ async function checkRest() {
   // Night pause: acts only when the time window starts or ends, so you can still change it by hand.
   for (const [mac, o] of Object.entries(settings.devices)) {
     const want = !!o.sched?.on && inside(o.sched);
-    if (want === !!settings.paused[mac] || !usable(found.clients[mac])) continue;
-    try { if (await setPause(mac, want)) { if (want) settings.paused[mac] = true; else delete settings.paused[mac]; alertUser('control', want ? 'Internet paused by schedule' : 'Internet back by schedule', nameOf(mac)); } }
+    if (want === !!settings.paused[mac] || !blockOf(mac)) continue;
+    try { if (await setPause(mac, want)) { if (want) settings.paused[mac] = true; else delete settings.paused[mac]; alertUser('control', want ? 'Internet blocked by schedule' : 'Internet back by schedule', nameOf(mac)); } }
     catch (e) { console.error('Schedule:', e.message); }
   }
-  await sendSensors().catch(e => console.error('Sensors:', e.message));
+  if (HA) await sendSensors().catch(e => console.error('Sensors:', e.message));
 }
 // A rule is one control with a time. Only these controls can be used.
 function ruleBody(b) {
   const r = router(b?.router), on = !!b?.on, need = kind => { if (!r || (kind && r.kind !== kind)) throw new Refused('Choose a router for this.'); }, ha = () => { if (!HA) throw new Refused('This works in the Home Assistant app only.'); };
   switch (b?.action) {
-    case 'reboot': need(); if (r.kind !== 'openwrt') ha(); return { action: 'reboot', router: r.id };
+    case 'reboot': need(); if (!['openwrt', 'netlink'].includes(r.kind)) ha(); return { action: 'reboot', router: r.id };
     case 'restartwifi': need('openwrt'); return { action: 'restartwifi', router: r.id };
     case 'radio': need('openwrt'); if (!/^[a-z0-9_]{1,20}$/i.test(b.radio)) break; return { action: 'radio', router: r.id, radio: b.radio, on };
-    case 'wifi': need('cudy'); ha(); if (!['2.4 GHz', '5 GHz'].includes(b.band)) break; return { action: 'wifi', router: r.id, band: b.band, on };
+    case 'wifi': need(); if (!['cudy', 'netlink'].includes(r.kind)) break; if (r.kind === 'cudy') ha(); if (!['2.4 GHz', '5 GHz'].includes(b.band)) break; return { action: 'wifi', router: r.id, band: b.band, on };
     case 'entity': need(); ha(); if (r.kind === 'openwrt' || !/^switch\.[a-z0-9_]{1,120}$/.test(b.id)) break; return { action: 'entity', router: r.id, id: b.id, value: !!b.value, name: text40(b.name) };
-    case 'group': ha(); if (!text40(b.group)) break; return { action: 'group', group: text40(b.group), on };
+    case 'group': if (!text40(b.group)) break; return { action: 'group', group: text40(b.group), on };
     case 'speedtest': return { action: 'speedtest' };
   }
   throw new Refused('Choose what to do.');
 }
 function ruleName(b) {
   const r = clean(router(b.router)?.name);
-  return { reboot: 'Restart ' + r, restartwifi: 'Restart Wi-Fi on ' + r, radio: `${r}: Wi-Fi ${b.on ? 'on' : 'off'}`, wifi: `${r}: ${b.band} Wi-Fi ${b.on ? 'on' : 'off'}`, entity: `${r}: ${b.name} ${b.value ? 'on' : 'off'}`, group: `${b.group}: ${b.on ? 'pause internet' : 'give internet back'}`, speedtest: 'Speed test' }[b.action];
+  return { reboot: 'Restart ' + r, restartwifi: 'Restart Wi-Fi on ' + r, radio: `${r}: Wi-Fi ${b.on ? 'on' : 'off'}`, wifi: `${r}: ${b.band} Wi-Fi ${b.on ? 'on' : 'off'}`, entity: `${r}: ${b.name} ${b.value ? 'on' : 'off'}`, group: `${b.group}: ${b.on ? 'block internet' : 'unblock'}`, speedtest: 'Speed test' }[b.action];
 }
 function setRule(b) {
   if (minutes(b.time) == null) throw new Refused('Enter a time.');
@@ -984,6 +1145,11 @@ async function sendSensors() {
     await one('memory', good ? x.memory : null, 'memory', { unit_of_measurement: '%', icon: 'mdi:memory' });
     await one('fibre_signal', good && x.fibre ? parseFloat(x.fibre) : null, 'fibre signal', { unit_of_measurement: 'dBm', device_class: 'signal_strength' });
   }
+  // Who is home: only devices you chose. Away after 10 minutes without a sign, and never while the router can't be read.
+  for (const [mac, o] of Object.entries(settings.devices)) {
+    const k = o.home && known(mac), a = k && active[k.router]; if (!a?.data || a.error) continue;
+    await set('device_tracker.my_network_' + mac.replace(/:/g, '').toLowerCase(), Date.now() - k.last < (process.env.POLL ? 2500 : 600000) ? 'home' : 'not_home', '', { source_type: 'router', friendly_name: nameOf(mac) });
+  }
   const ms = quality.points.at(-1)?.ms;
   if (ms != null) await set('sensor.my_network_response_time', ms, 'response time', { unit_of_measurement: 'ms', device_class: 'duration', state_class: 'measurement' });
   if (settings.mqtt.on) await sendMqtt(s).catch(e => console.error('MQTT:', e.message));
@@ -1035,18 +1201,46 @@ async function speedTest() {
   } catch (e) { console.error('Speed test:', e.message); test = { phase: 'failed', message: /answered (403|429)/.test(e.message) ? 'The test server asks to wait. Try again in a few minutes.' : 'The test server could not be reached.' }; }
 }
 
+// ---------- security ----------
+// What this app can see is risky on each router. Nothing is changed: you decide.
+function safety(r) {
+  const a = active[r.id]?.data?.audit, at = 'http://' + r.address, list = [], checked = [], add = (level, title, text) => { const key = sha([r.id, title, text].join('|')).slice(0, 16); list.push({ key, level, title, text, fine: !!settings.fine[key] }); };
+  if (!a) return { checked, list, waiting: r.kind === 'netlink' };
+  if (a.remote) { checked.push('remote access'); if (a.remote.length) add('bad', 'Open to the internet: ' + a.remote.map(x => SERVICES[x]).join(', '), 'Anyone who can reach your address may try to log in. Some providers need this, so ask yours first. Then clear the WAN boxes on ' + at + '/rmtacc.asp. Keep the LAN boxes.'); }
+  if (a.low != null) { checked.push('firewall'); if (a.low) add('warn', 'Firewall is on Low', 'High is safer, but can stop some games or video calls. Change it on ' + at + '/secu_firewall_level.asp'); }
+  if (a.dosOff != null) { checked.push('attack protection'); if (a.dosOff) add('warn', 'Attack protection is off', 'Turn it on at ' + at + '/secu_firewall_dosprev.asp'); }
+  if (a.upnp != null) { checked.push('UPnP'); if (a.upnp) add('warn', 'UPnP is on', 'Devices at home can open ports to the internet by themselves.' + (r.kind === 'other' ? ' This app also uses UPnP to show the total speed.' : '')); }
+  if (a.dmz != null) { checked.push('DMZ'); if (a.dmz) add('bad', 'DMZ is on', 'One device is completely open to the internet. Turn DMZ off if you don’t need it.'); }
+  if (a.openWifi) { checked.push('Wi-Fi password'); for (const n of a.openWifi) add('bad', 'Wi-Fi without a password: ' + clean(n), 'Anyone nearby can join. Set a password on the router’s own page.'); }
+  if (a.forwards) { checked.push('port forwards'); for (const x of a.forwards) add('warn', 'Port ' + clean(x.port) + ' is forwarded to ' + clean(x.to) + (x.name ? ' (' + clean(x.name) + ')' : ''), 'This device can be reached from the internet. Remove the forward on the router if you don’t use it.'); }
+  return { checked, list };
+}
+// Looks for risky services on your own devices. Only when you ask, and only at home addresses.
+const RISKY = { 21: 'FTP', 23: 'Telnet', 2323: 'Telnet', 3389: 'Remote Desktop', 5900: 'Screen sharing' }, PORTS = process.env.PORTS ? process.env.PORTS.split(',').map(Number) : Object.keys(RISKY).map(Number);
+const ports = { t: 0, busy: false, checked: 0, list: [] };
+async function checkPorts(can) {
+  const seen = new Map(); for (const r of settings.routers) if (can(r.id)) for (const d of active[r.id]?.data?.devices || []) if (isMac(d.mac) && homeAddress(d.ip)) seen.set(d.mac, d.ip);
+  const todo = [...seen].flatMap(([mac, ip]) => PORTS.map(port => ({ mac, ip, port }))), out = new Map(); ports.busy = true;
+  try { await Promise.all([...Array(40)].map(async () => { for (let x; (x = todo.shift());) if (await knock(x.ip + ':' + x.port) != null) out.set(x.mac, [...(out.get(x.mac) || []), { port: x.port, name: RISKY[x.port] || 'Service' }]); })); Object.assign(ports, { t: Date.now(), checked: seen.size, list: [...out].map(([mac, open]) => ({ mac, open: open.sort((a, b) => a.port - b.port) })) }); } finally { ports.busy = false; }
+}
+// Who came and who left, last 24 hours.
+function timeline(now = Date.now()) {
+  const out = []; for (const [mac, list] of Object.entries(usage.on || {})) if (known(mac)) for (const [a, b] of list) { if (now - a < 86400000) out.push({ t: a, mac, came: true }); if (now - b > 180000 && now - b < 86400000) out.push({ t: b, mac, came: false }); }
+  return out.sort((a, b) => b.t - a.t).slice(0, 100).map(x => ({ ...x, name: nameOf(x.mac) }));
+}
+
 // ---------- what the page shows ----------
 const root = v => v.routers.find(r => !r.parent && v.routers.some(x => x.parent === r.id) && v.status[r.id].state === 'ok') || v.routers.find(r => v.status[r.id].state === 'ok');
 function view(mine) {                              // mine = null: everything
-  const status = {}, online = new Set(), now = Date.now();
-  const extra = d => { const o = Object.hasOwn(settings.devices, d.mac) ? settings.devices[d.mac] : {}, k = known(d.mac), c = Object.hasOwn(found.clients, d.mac) ? found.clients[d.mac] : null;
+  const status = {}, online = new Set(), now = Date.now(), keep = keepers();
+  const extra = d => { const o = Object.hasOwn(settings.devices, d.mac) ? settings.devices[d.mac] : {}, k = known(d.mac), b = blockOf(d.mac), own = keep.has(d.mac, d.ip);
     const seenOn = d.time === '' ? usage.on?.[d.mac]?.at(-1) : null;
-    return { ...d, ...(seenOn && { time: Math.round((now - seenOn[0]) / 1000) }), given: o.name || '', type: o.type || '', trusted: !!o.trusted, watch: !!o.watch, limit: o.limit || 0, group: o.group || '', via: o.via || '', sched: o.sched || null, isNew: !!k?.isNew && !o.trusted, first: k?.first, today: today(d.mac), paused: usable(c) ? c.state === 'off' : null }; };
+    return { ...d, ...(seenOn && { time: Math.round((now - seenOn[0]) / 1000) }), given: o.name || '', type: o.type || '', trusted: !!o.trusted, watch: !!o.watch, home: !!o.home, limit: o.limit || 0, group: o.group || '', via: o.via || '', sched: o.sched || null, isNew: !!k?.isNew && !o.trusted, first: k?.first, today: today(d.mac), paused: b && !(own && !b.off) ? b.off : null, ...(own && { own }) }; };
   const routers = settings.routers.map(r => {
     const a = active[r.id], box = r.kind !== 'openwrt' ? boxOf(r) : null, g = a?.data?.gateway;
-    return { id: r.id, kind: r.kind, name: r.name, address: r.address, prefix: r.prefix || '', user: KINDS[r.kind].user,
-      via: r.via || 'auto', parent: r.via === 'none' ? null : router(r.via)?.id || (g && settings.routers.find(x => x !== r && host(x) === g.trim())?.id) || null, items: box?.items || [], reboot: r.kind === 'openwrt' ? !!a?.data && a.data.can.reboot : pressable(box?.reboot),
-      wifi: box ? Object.fromEntries(Object.entries(box.wifi).map(([b, e]) => [b, usable(e) ? e.state : null])) : {} };
+    return { id: r.id, kind: r.kind, name: r.name, address: r.address, prefix: r.prefix || '', lan: r.lan || 0, noBlock: whyNot(r.id), user: KINDS[r.kind].user,
+      via: r.via || 'auto', parent: r.via === 'none' ? null : router(r.via)?.id || (g && settings.routers.find(x => x !== r && host(x) === g.trim())?.id) || null, items: box?.items || [], reboot: r.kind === 'openwrt' ? !!a?.data && a.data.can.reboot : (r.kind === 'netlink' && !!a?.data && !a.error) || pressable(box?.reboot),
+      wifi: r.kind === 'netlink' ? Object.fromEntries((a?.data && !a.error ? a.data.wifi : []).map(w => [w.band, w.status === 'Enabled' ? 'on' : 'off'])) : box ? Object.fromEntries(Object.entries(box.wifi).map(([b, e]) => [b, usable(e) ? e.state : null])) : {} };
   });
   for (const { id: k } of settings.routers) {
     const a = active[k], l = loginFor(k), saved = l ? { user: l.user, bad: savedBad[k], fixed: !Object.hasOwn(logins, k) } : null;
@@ -1054,11 +1248,11 @@ function view(mine) {                              // mine = null: everything
     if (a.error || !a.data) { status[k] = { state: 'error', message: a.error || 'Reading the router…', saved }; continue; }
     for (const d of a.data.devices) online.add(d.mac);
     const days = Object.keys(usage.days).sort().reverse().filter(x => usage.days[x][k]).map(x => ({ day: x, down: usage.days[x][k].down, up: usage.days[x][k].up }));
-    status[k] = { state: 'ok', ...a.data, total: undefined, saved, days: days.slice(0, 31), today: days[0]?.day === dayOf(now) ? days[0] : { down: 0, up: 0 }, devices: a.data.devices.map(extra) };
+    status[k] = { state: 'ok', ...a.data, total: undefined, audit: undefined, finger: undefined, blocks: undefined, safety: safety(router(k)), saved, days: days.slice(0, 31), today: days[0]?.day === dayOf(now) ? days[0] : { down: 0, up: 0 }, devices: a.data.devices.map(extra) };
   }
   const any = !mine || mine.size > 0 || settings.routers.some(r => r.kind === 'other');
   // Offline = seen before, but not connected now. Only judged when its router can be read.
-  return { ha: HA, canSave, now, zone: clock(now), routers, status, test, jobs: settings.jobs, controlError: HA ? found.error : '', extras: settings.extras, auto: settings.auto, weekly: settings.weekly, rules: settings.rules, month: any ? { ...months(), limit: settings.month.limit, day: settings.month.day, router: settings.month.router } : null, heal: { on: settings.heal.on, router: settings.heal.router, wait: settings.heal.wait }, daily: { on: settings.daily.on, time: settings.daily.time }, mqtt: settings.mqtt.on, fibres: any ? Object.fromEntries(settings.routers.filter(r => usage.fibre?.[r.id]).map(r => [r.id, usage.fibre[r.id]])) : {}, pub: any ? { ip: pub.ip, country: pub.country, server: pub.server } : null,
+  return { ha: HA, canSave, now, zone: clock(now), routers, status, test, jobs: settings.jobs, controlError: HA ? found.error : '', extras: settings.extras, auto: settings.auto, weekly: settings.weekly, guard: settings.guard, ports: any ? ports : { t: 0, checked: 0, list: [] }, rules: settings.rules, month: any ? { ...months(), limit: settings.month.limit, day: settings.month.day, router: settings.month.router } : null, heal: { on: settings.heal.on, router: settings.heal.router, wait: settings.heal.wait }, daily: { on: settings.daily.on, time: settings.daily.time }, mqtt: settings.mqtt.on, fibres: any ? Object.fromEntries(settings.routers.filter(r => usage.fibre?.[r.id]).map(r => [r.id, usage.fibre[r.id]])) : {}, pub: any ? { ip: pub.ip, country: pub.country, server: pub.server } : null,
     links: any ? Object.fromEntries(settings.routers.filter(r => usage.link?.[r.id]).map(r => [r.id, usage.link[r.id].slice(-288)])) : {},
     boxes: HA ? Object.entries(found.boxes).map(([id, b]) => ({ id, name: b.name || id })) : [], choices: HA ? found.choices : [], tests: settings.tests.slice(0, 20),
     offline: Object.entries(usage.known).filter(([mac, x]) => status[x.router]?.state === 'ok' && !online.has(mac)).map(([mac, x]) => extra({ ...x, mac })),
@@ -1079,7 +1273,7 @@ function setDevice(o, b) {
   if ('name' in b) o.name = text40(b.name);
   if ('type' in b) o.type = /^[a-z]{0,12}$/.test(b.type) ? b.type : '';
   if ('group' in b) o.group = text40(b.group);
-  for (const x of ['trusted', 'watch']) if (x in b) o[x] = !!b[x];
+  for (const x of ['trusted', 'watch', 'home']) if (x in b) o[x] = !!b[x];
   if ('limit' in b) { const n = Number(b.limit || 0); if (!(n >= 0 && n <= 100000)) throw new Refused('Enter the limit in GB.'); o.limit = n; delete o.limitDay; }
   if ('sched' in b) { const s = b.sched || {}; if (s.on && (minutes(s.from) == null || minutes(s.to) == null || s.from === s.to)) throw new Refused('Enter two different times for the night pause.'); o.sched = { on: !!s.on, from: minutes(s.from) == null ? '22:00' : s.from, to: minutes(s.to) == null ? '06:00' : s.to }; }
   return o;
@@ -1107,6 +1301,7 @@ function monthBody(m) {
   const limit = Number(m.limit || 0), day = Number(m.day || 1); if (!(limit >= 0 && limit <= 1000000)) throw new Refused('Enter the limit in GB.'); if (!Number.isInteger(day) || day < 1 || day > 28) throw new Refused('Choose a day from 1 to 28.');
   return { limit, day, router: router(m.router) ? m.router : '' };
 }
+function guardBody(x) { const upload = Number(x.upload || 0); if (!(upload >= 0 && upload <= 10000)) throw new Refused('Enter the upload in GB.'); return { change: !!x.change, cameras: !!x.cameras, upload }; }
 function healBody(x) { const wait = Number(x.wait); if (!Number.isInteger(wait) || wait < 5 || wait > 120) throw new Refused('Choose 5 to 120 minutes.'); return { on: !!x.on, router: router(x.router) ? x.router : '', wait }; }
 async function changeSettings(b) {
   if (b.daily) { if (minutes(b.daily.time) == null) throw new Refused('Enter a time for the daily summary.'); settings.daily = { ...settings.daily, on: !!b.daily.on, time: b.daily.time }; }
@@ -1117,17 +1312,19 @@ async function changeSettings(b) {
   }
   if (b.auto) { if (minutes(b.auto.time) == null) throw new Refused('Enter a time for the nightly test.'); settings.auto = { ...settings.auto, on: !!b.auto.on, time: b.auto.time }; }
   if (b.weekly) settings.weekly = { ...settings.weekly, on: !!b.weekly.on };
+  if (b.guard) settings.guard = guardBody(b.guard);
+  if (b.fine) { if (!/^[0-9a-f]{16}$/.test(b.fine.key)) throw new Refused('Bad request.'); if (b.fine.on) settings.fine[b.fine.key] = true; else delete settings.fine[b.fine.key]; }
   if (b.month) settings.month = { ...settings.month, ...monthBody(b.month) };
   if (b.heal) { const x = healBody(b.heal); if (x.on && !router(x.router)) throw new Refused('Choose a router.'); settings.heal = { ...settings.heal, ...x }; }
   saveSettings();
 }
 // ---------- backup: names, settings and history, never logins ----------
-const backup = () => ({ app: 'my-network', version: 1, saved: new Date().toISOString(), settings: { routers: settings.routers, devices: settings.devices, extras: settings.extras, auto: settings.auto, weekly: settings.weekly, month: { limit: settings.month.limit, day: settings.month.day, router: settings.month.router }, heal: { on: settings.heal.on, router: settings.heal.router, wait: settings.heal.wait }, daily: { on: settings.daily.on, time: settings.daily.time }, rules: settings.rules, outages: settings.outages, tests: settings.tests }, usage: { days: usage.days, known: usage.known } });
+const backup = () => ({ app: 'my-network', version: 1, saved: new Date().toISOString(), settings: { routers: settings.routers, devices: settings.devices, extras: settings.extras, auto: settings.auto, weekly: settings.weekly, month: { limit: settings.month.limit, day: settings.month.day, router: settings.month.router }, heal: { on: settings.heal.on, router: settings.heal.router, wait: settings.heal.wait }, daily: { on: settings.daily.on, time: settings.daily.time }, guard: settings.guard, rules: settings.rules, outages: settings.outages, tests: settings.tests }, usage: { days: usage.days, known: usage.known } });
 function restore(b) {
   const s = b.settings, u = b.usage, obj = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {}, arr = x => Array.isArray(x) ? x : [], num = x => Number.isFinite(x) && x >= 0 ? x : 0, idOk = x => /^(cudy|tplink|(cudy|openwrt|other|netlink)_[0-9a-f]{8})$/.test(x);
   if (b.app !== 'my-network' || !s || !u) throw new Refused('This is not a My Network backup.');
   const routers = [];
-  for (const r of arr(s.routers).slice(0, 12)) if (r && idOk(r.id) && Object.hasOwn(KINDS, String(r.kind)) && homeAddress(r.address) && !routers.some(x => x.id === r.id || x.address === r.address)) routers.push({ id: r.id, kind: r.kind, name: text40(r.name) || r.kind, address: r.address, ...(/^[a-z0-9_]{1,80}$/.test(r.prefix) && { prefix: r.prefix }), ...(idOk(r.via) && { via: r.via }) });
+  for (const r of arr(s.routers).slice(0, 12)) if (r && idOk(r.id) && Object.hasOwn(KINDS, String(r.kind)) && homeAddress(r.address) && !routers.some(x => x.id === r.id || x.address === r.address)) routers.push({ id: r.id, kind: r.kind, name: text40(r.name) || r.kind, address: r.address, ...(/^[a-z0-9_]{1,80}$/.test(r.prefix) && { prefix: r.prefix }), ...(Number.isInteger(r.lan) && r.lan > 0 && r.lan <= 8 && { lan: r.lan }), ...(idOk(r.via) && { via: r.via }) });
   const devices = {}, days = {}, seen = {};
   for (const [mac, o] of Object.entries(obj(s.devices))) if (isMac(mac)) try { devices[mac] = setDevice({}, obj(o)); if (isMac(o.via) || /^x_[0-9a-f]{8}$/.test(o.via)) devices[mac].via = o.via; } catch {}
   const extras = arr(s.extras).slice(0, 40).filter(x => x && /^x_[0-9a-f]{8}$/.test(x.id)).map(x => ({ id: x.id, name: text40(x.name) || 'Switch', type: /^[a-z]{1,12}$/.test(x.type) ? x.type : 'switch', via: isMac(x.via) || idOk(x.via) || /^x_[0-9a-f]{8}$/.test(x.via) ? x.via : '' }));
@@ -1140,6 +1337,7 @@ function restore(b) {
   if (minutes(s.auto?.time) != null) settings.auto = { on: !!s.auto.on, time: s.auto.time }; if (s.weekly) settings.weekly = { on: !!s.weekly.on };
   try { if (s.month) settings.month = monthBody(s.month); } catch {} try { if (s.heal) { const x = healBody(s.heal); settings.heal = { ...settings.heal, ...x, on: x.on && !!x.router }; } } catch {}
   if (minutes(s.daily?.time) != null) settings.daily = { on: !!s.daily.on, time: s.daily.time };
+  try { if (s.guard) settings.guard = guardBody(s.guard); } catch {}
   settings.rules = []; for (const x of arr(s.rules).slice(0, 40)) try { settings.rules.push(setRule(x)); } catch {}
   optionAddress(); Object.assign(usage, { days, known: seen }); dirty = true; save(); saveSettings(); for (const r of settings.routers) if (HA || open(r.id)) connect(r.id);
   return { message: `Restored ${routers.length} routers and ${Object.keys(devices).length} device settings.` };
@@ -1162,13 +1360,13 @@ function changeRouters(b) {
   }
   if (b.action === 'edit') {
     if ('via' in b) { const v = String(b.via); if (!['auto', 'none'].includes(v)) { if (!router(v)) throw new Refused('Unknown router.'); for (let x = router(v), n = 0; x && n < 13; n++) { if (x === r) throw new Refused('That would make a loop.'); x = router(x.via); } } r.via = v; }
-    if (name) r.name = name; if ('prefix' in b) r.prefix = /^[a-z0-9_]{0,80}$/.test(b.prefix) ? b.prefix : ''; saveSettings(); return {}; }
+    if (name) r.name = name; if ('prefix' in b) r.prefix = /^[a-z0-9_]{0,80}$/.test(b.prefix) ? b.prefix : ''; if ('lan' in b) { const n = Number(b.lan); if (!Number.isInteger(n) || n < 0 || n > 8) throw new Refused('Choose 0 to 8 ports.'); r.lan = n; } saveSettings(); return {}; }
   if (b.action === 'remove') {
     if (settings.jobs.some(j => j.router === r.id)) throw new Refused('Its Wi-Fi is off on a timer. Turn the Wi-Fi on first.');
     const s = active[r.id]?.s; drop(r.id); clearTimeout(retry[r.id]); delete logins[r.id]; delete savedBad[r.id]; store('logins.json', logins);
     if (s) KINDS[r.kind].logout(s).catch(() => {});
     settings.routers = settings.routers.filter(x => x !== r); for (const [mac, x] of Object.entries(usage.known)) if (x.router === r.id) delete usage.known[mac];
-    if (HA && settings.mqtt.on) forgetMqtt([r.id]); if (usage.fibre) delete usage.fibre[r.id];
+    if (HA && settings.mqtt.on) forgetMqtt([r.id]); if (usage.fibre) delete usage.fibre[r.id]; delete settings.finger[r.id];
     if (settings.heal.router === r.id) Object.assign(settings.heal, { on: false, router: '' }); if (settings.month.router === r.id) settings.month.router = '';
     settings.rules = settings.rules.filter(x => x.body.router !== r.id); if (usage.baseline) delete usage.baseline[r.id]; dirty = true; saveSettings(); return {};
   }
@@ -1178,18 +1376,18 @@ async function control(b, can, byRule) {
   const alertLog = byRule ? () => {} : logIt;
   if (b.action === 'pause') {
     const mac = String(b.mac || '').toUpperCase(); if (!isMac(mac) || !known(mac) || !can(known(mac).router)) throw new Refused('Unknown device.');
-    if (!HA) throw new Refused('This works in the Home Assistant app only.');
-    const ok = await setPause(mac, !!b.on); alertLog(nameOf(mac) + (b.on ? ': internet paused' : ': internet back on'));
+    const ok = await setPause(mac, !!b.on); alertLog(nameOf(mac) + (b.on ? ': internet blocked' : ': unblocked'));
     return { message: ok ? '' : 'Sent, but the router has not confirmed it yet. Check again in a minute.' };
   }
   if (b.action === 'group') {
-    const g = text40(b.group); if (!g) throw new Refused('Unknown group.'); if (!HA) throw new Refused('This works in the Home Assistant app only.');
-    const message = await pauseGroup(g, !!b.on, can); alertLog(g + (b.on ? ': internet paused' : ': internet back on')); return { message: message && 'Done. ' + message };
+    const g = text40(b.group); if (!g) throw new Refused('Unknown group.');
+    const message = await pauseGroup(g, !!b.on, can); alertLog(g + (b.on ? ': internet blocked' : ': unblocked')); return { message: message && 'Done. ' + message };
   }
+  if (b.action === 'ports') { if (ports.busy) throw new Refused('The check is already running.'); checkPorts(can).catch(e => console.error('Ports:', e.message)); return {}; }
   const r = router(b.router); if (!r || !can(r.id)) throw new Refused('Unknown router.');
   if (b.action === 'wifi') {
-    if (r.kind !== 'cudy') throw new Refused('Wi-Fi on this router is locked, because it can carry your internet.');
-    if (!HA) throw new Refused('This works in the Home Assistant app only.');
+    if (!['cudy', 'netlink'].includes(r.kind)) throw new Refused('Wi-Fi on this router is locked, because it can carry your internet.');
+    if (!HA && r.kind === 'cudy') throw new Refused('This works in the Home Assistant app only.');
     if (!['2.4 GHz', '5 GHz'].includes(b.band)) throw new Refused('Bad request.');
     const mins = Number(b.minutes || 0); if (!b.on && !(mins >= 0 && mins <= 1440)) throw new Refused('Choose a time up to 24 hours.');
     const others = settings.jobs.filter(j => j.router !== r.id || j.band !== b.band);
@@ -1214,7 +1412,9 @@ async function control(b, can, byRule) {
     s.slow = null; alertLog(clean(r.name) + ': Wi-Fi restarted'); return {};
   }
   if (b.action === 'reboot') {
-    if (r.kind !== 'openwrt') {
+    if (r.kind === 'netlink' && active[r.id]?.data) await onRouter(r.id, hguReboot);
+    else if (r.kind === 'netlink' && !HA) throw new Refused('Log in to this router first.');
+    else if (r.kind !== 'openwrt') {
       if (!HA) throw new Refused('This works in the Home Assistant app only.');
       const e = boxOf(r)?.reboot; if (!pressable(e)) throw new Refused('Home Assistant has no working restart button for this router.');
       await ha('/services/button/press', { entity_id: e.id });
@@ -1258,6 +1458,7 @@ http.createServer(async (req, res) => {
     if (req.method === 'GET' && url === '/api/code') { const id = new URL(req.url, 'http://x').searchParams.get('router'); if (router(id)?.kind !== 'netlink') throw new Refused('Unknown router.'); return send(res, 200, await hguCode(id)); }
     if (req.method === 'GET' && url === '/api/find') return send(res, 200, await findRouter());
     if (req.method === 'GET' && url === '/api/report') { if (!member) throw new Refused('Log in to a router first.'); return send(res, 200, [1, 7, 30].map(report)); }
+    if (req.method === 'GET' && url === '/api/timeline') { if (!member) throw new Refused('Log in to a router first.'); return send(res, 200, timeline()); }
     if (req.method === 'GET' && ['/api/backup', '/api/history'].includes(url)) {
       if (!member) throw new Refused('Log in to a router first.');
       const mac = new URL(req.url, 'http://x').searchParams.get('mac'); if (url === '/api/history' && !isMac(mac)) throw new Refused('Unknown device.');
