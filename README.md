@@ -1,6 +1,6 @@
 # My Network for Home Assistant
 
-See and control your Cudy and OpenWrt routers in one panel. You can see which devices are connected, how much data each one uses right now, and how the data moves through your home.
+See your home network in one panel, with **any router**. You can see which devices are connected, whether the internet works, and how much data you use. With Cudy and OpenWrt routers you also see the speed of each device, and you can control the router.
 
 [![Add to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fshanadoor1108%2Fmy-network)
 
@@ -8,31 +8,49 @@ See and control your Cudy and OpenWrt routers in one panel. You can see which de
 
 *All pictures on this page show example devices and example numbers.*
 
-**On this page:** [What you can use it for](#what-you-can-use-it-for) · [What you need](#what-you-need) · [Install](#install) · [First setup](#first-setup) · [The pages](#the-pages) · [Phone alerts](#phone-alerts) · [Sensors](#sensors-for-home-assistant) · [Updates](#updates) · [Privacy](#privacy-and-safety) · [Problems and answers](#problems-and-answers)
+**On this page:** [What you can use it for](#what-you-can-use-it-for) · [Which routers work](#which-routers-work) · [What you need](#what-you-need) · [Install](#install) · [First setup](#first-setup) · [The pages](#the-pages) · [Phone alerts](#phone-alerts) · [Sensors](#sensors-for-home-assistant) · [Updates](#updates) · [Privacy](#privacy-and-safety) · [Problems and answers](#problems-and-answers)
 
 ## What you can use it for
 
-- Find out which device is using all the internet.
+- See everything that is connected to your home network.
+- Find out which device is using all the internet (Cudy and OpenWrt).
 - Get an alert when a new device joins your network.
 - Get an alert when the internet, a router or a camera goes offline.
 - Restart a router every week at a time you choose.
 - Turn Wi-Fi off at night and on again in the morning.
-- Pause the internet for the kids' devices.
+- Pause the internet for the kids' devices (Cudy).
 - Check whether slow internet comes from your provider or from your Wi-Fi.
+
+## Which routers work
+
+| | Any other router | Cudy | OpenWrt |
+|---|---|---|---|
+| Connected devices and new-device alerts | Yes | Yes | Yes |
+| Internet status, outages and speed test | Yes | Yes | Yes |
+| Total speed and data | If UPnP is on | Yes | Yes |
+| Speed and data of each device | No | Yes | Wi-Fi devices |
+| Wi-Fi networks and signal | No | Yes | Yes |
+| Restart, switches and automations | With a Home Assistant integration | With the Cudy Router integration | Yes |
+| Router password needed | No | Yes | Yes |
+
+**Any other router** means brands like TP-Link, ASUS, Netgear, D-Link, Huawei, ZTE, Tenda, FRITZ!Box, or the box from your internet provider. Every brand locks its details differently, so the app shows what the router shares with every device at home.
+
+![Dashboard with a router of another brand](images/any-router.png)
 
 ## What you need
 
 | | |
 |---|---|
 | **Home Assistant** | Home Assistant OS on a 64-bit PC, virtual machine or Raspberry Pi |
-| **Cudy router** | With its original firmware. Nothing to flash. Tested with a WR3000 V1.0 |
-| **OpenWrt router** | With the LuCI web page. Nothing to install on it. Tested with OpenWrt 24.10 on a TP-Link RE650 v2 |
+| **A router** | Any brand. Nothing to flash or install on it |
+| **For Cudy** | The original firmware. Tested with a WR3000 V1.0 |
+| **For OpenWrt** | The LuCI web page. Tested with OpenWrt 24.10 on a TP-Link RE650 v2 |
 
-You can use one router or up to 12, in any mix of Cudy and OpenWrt.
+You can use one router or up to 12, in any mix. For the **Any other router** type, Home Assistant must be on the same network as that router.
 
 To **control** a Cudy router, you also need the **Cudy Router** integration from HACS, version 1.3.51 or newer. Monitoring works without it.
 
-> This is an early version. Live monitoring was tested with the two routers above. The buttons, automations and phone alerts were tested with simulated routers. Other models may work, but they have not been tried.
+> This is an early version. Live monitoring was tested with the two routers above. The **Any other router** type was tested on a real Cudy WR3000 without its password, and with a simulated router. The buttons, automations and phone alerts were tested with simulated routers. Other brands have not been tried yet, so [tell us](https://github.com/shanadoor1108/my-network/issues) how yours works.
 
 ## Install
 
@@ -46,13 +64,14 @@ If the button does not work, go to **Settings > Apps > Install app**, open the m
 ## First setup
 
 1. Open **My Network** in the side menu and go to **Routers**.
-2. Choose the type, and enter a name and the router's address, for example `192.168.1.1`. Then choose **Add router**.
-3. Go to **Dashboard** and enter that router's username and password. These are the ones you use on the router's own web page.
-4. Repeat this for each router.
+2. Choose **Find my router**. It fills in the type, name and address. You can also enter them by hand, for example `192.168.1.1`.
+3. Choose **Add router**. **Any other router** is now ready, and its devices appear within a minute.
+4. For Cudy or OpenWrt, go to **Dashboard** and enter the username and password you use on the router's own web page.
+5. Repeat this for each router.
 
 The app tries to find out by itself which router is behind which. If it gets this wrong, change **Internet from** on the **Routers** page.
 
-![Routers page with two routers and the form to add another](images/routers.png)
+![Routers page with a router and the form to add another](images/routers.png)
 
 ## The pages
 
@@ -63,6 +82,7 @@ Each port is one device and always keeps its place, like on a real network switc
 - **Blue light:** download
 - **Orange light:** upload
 - **Faster blinking:** more data
+- **Green:** connected, but the router does not tell its speed
 - **Dark:** offline
 
 Choose **Full screen** to show it on a wall tablet or TV.
@@ -71,7 +91,7 @@ Choose **Full screen** to show it on a wall tablet or TV.
 
 ### Data flow
 
-Shows how data moves from the internet through each router to every device. Devices are ranked by download today, most first. Thicker, faster lines mean more data right now.
+Shows how data moves from the internet through each router to every device. If the router tells the data of each device, they are ranked by download today, most first. Thicker, faster lines mean more data right now.
 
 Routers can't see simple network switches or extenders. You can add them here, then open a device and choose the switch under **Connected through**.
 
@@ -105,6 +125,7 @@ All Wi-Fi networks with their band and channel, and a list of devices with a wea
 |---|---|
 | **Cudy** | Restart it, switch each Wi-Fi band, and use the other switches, choices and buttons the Cudy Router integration offers for your model |
 | **OpenWrt** | Restart it, switch each Wi-Fi band, and restart only the Wi-Fi |
+| **Any other router** | Use the restart button and switches of its Home Assistant integration, if there is one |
 
 If an OpenWrt router receives your internet over Wi-Fi, that band is locked so you can't cut yourself off by accident. If an OpenWrt Wi-Fi change doesn't work, the router goes back to the old setting.
 
@@ -120,7 +141,7 @@ If you add a rule that turns Wi-Fi off, also add one that turns it back on. The 
 
 ### Statistics
 
-The devices that used the most data today, in the last 7 days or in the last 30 days, and daily totals for each router. Amounts per device are estimates.
+The devices that used the most data today, in the last 7 days or in the last 30 days, and daily totals for each router. Amounts per device are estimates, and need a Cudy or OpenWrt router.
 
 ![Top devices and daily totals](images/statistics.png)
 
@@ -183,6 +204,8 @@ Before you **remove** the app, choose **Save backup** on the **Routers** page. R
 - Your devices, history and passwords are not sent to anyone.
 - The app contacts the internet only to check the connection (1.1.1.1 and 8.8.8.8) and to run speed tests (Cloudflare).
 - The app accepts only routers on your home network.
+- For the **Any other router** type, the app sends a tiny packet to each address on your home network about every 45 seconds, to see who is there.
+- The app runs on the host network, which it needs to see your devices. Its page still opens only through Home Assistant.
 - The file from **Save backup** does not contain passwords.
 
 ## Problems and answers
@@ -191,6 +214,9 @@ Before you **remove** the app, choose **Save backup** on the **Routers** page. R
 |---|---|
 | Login does not work | Use the login from the router's own web page. It is often `admin` on Cudy and `root` on OpenWrt |
 | Router is not reachable | Check that its address opens in a browser at home |
+| No total speed | Turn on UPnP in the router's settings. UPnP also lets devices at home open ports, so leave it off if you don't want that |
+| No devices on **Any other router** | Home Assistant must be on the same network as the router |
+| Several devices show as one | Some Wi-Fi extenders hide the devices behind them |
 | No Cudy controls | Install the Cudy Router integration, version 1.3.51 or newer. If you have more than one Cudy, choose the right one on the **Routers** page |
 | No **Pause internet** button | Turn on client controls in the Cudy Router integration's options |
 | A device shows an address instead of a name | Click it and enter your own name |

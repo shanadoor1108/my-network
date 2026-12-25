@@ -5,10 +5,21 @@
 ## First steps
 
 1. Open **My Network** in the side menu and choose **Add router**.
-2. Choose the type, and enter a name and the router's address, for example `192.168.1.1`.
-3. On the **Dashboard**, enter that router's username and password.
+2. Choose **Find my router**. It fills in the type, name and address. You can also enter them by hand.
+3. Choose **Add router**.
+4. For a Cudy or OpenWrt router, enter its username and password on the **Dashboard**. Other routers need no password.
 
-Works with Cudy routers on their original firmware (tested on a WR3000 V1.0) and OpenWrt routers with the LuCI web page (tested with 24.10).
+## Types of router
+
+- **Any other router:** connected devices, new-device alerts and internet status. If UPnP is on in the router, also total speed and data. Data per device is not available.
+- **Cudy** on its original firmware (tested on a WR3000 V1.0): everything, including data per device.
+- **OpenWrt** with the LuCI web page (tested with 24.10): everything, including data per device.
+
+For other routers, the app must be on the same network as the router (the first three numbers of the address must match).
+
+## Controls for other routers
+
+If Home Assistant has an integration for your router, its restart button and switches appear on the **Controls** page. If they don't, choose its device on the **Routers** page.
 
 ## Cudy controls
 

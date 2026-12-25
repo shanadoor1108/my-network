@@ -1,8 +1,8 @@
-// My Network: dashboard for Cudy (stock firmware) and OpenWrt routers.
+// My Network: dashboard for home routers. Cudy (stock firmware) and OpenWrt in full, any other router without a password.
 // The same files run on Windows (http://localhost:3001) and as a Home Assistant app.
 // Windows: passwords are kept only if you choose Save, encrypted by Windows for your account.
 // Home Assistant: passwords are kept in this app's private data folder.
-const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), util = require('util'), net = require('net'), { spawn } = require('child_process');
+const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), util = require('util'), net = require('net'), dgram = require('dgram'), dns = require('dns'), os = require('os'), { spawn, execFile } = require('child_process');
 
 const HA = !!process.env.HA_OPTIONS;
 const OPT = HA ? JSON.parse(fs.readFileSync(process.env.HA_OPTIONS, 'utf8')) : {};
@@ -14,7 +14,7 @@ const DATA = process.env.DATA_DIR || __dirname;
 const file = n => path.join(DATA, n);
 const LUCI = '/cgi-bin/luci/';
 const NO_SESSION = '0'.repeat(32);
-const POLL = { cudy: Number(process.env.POLL || 3500), openwrt: Number(process.env.POLL || 2000) };   // time between readings
+const POLL = { cudy: Number(process.env.POLL || 3500), openwrt: Number(process.env.POLL || 2000), other: Number(process.env.POLL || 3000) };   // time between readings
 const CHECK = Number(process.env.CHECK || 30000);  // time between internet, alert and timer checks
 const sessions = new Map();                        // browser cookie -> Set of routers it logged in to
 
@@ -245,6 +245,129 @@ async function setRadio(s, id, on) {
   } finally { radioBusy = false; }
 }
 
+// ---------- any other router: no password, only what it shows to every device at home ----------
+const SSDP = Number(process.env.SSDP_PORT || 1900), SCAN = process.env.POLL ? 500 : 45000, STAY = process.env.POLL ? 2500 : 180000;
+const nap = ms => new Promise(r => setTimeout(r, ms)), num4 = a => a.split('.').reduce((n, x) => n * 256 + +x, 0), near24 = (a, b) => String(a).split('.').slice(0, 3).join('.') === b.split('.').slice(0, 3).join('.');
+const tag = (xml, name) => { const m = new RegExp(`<(?:\\w+:)?${name}(?:\\s[^>]*)?>([^<]*)<`).exec(xml || ''); return m ? text(m[1]).slice(0, 200) : ''; };
+const xmlText = async (url, opts = {}) => { const r = await fetch(url, { ...opts, redirect: 'error', signal: AbortSignal.timeout(5000) }); const t = await r.text(); if (!r.ok || t.length > 500000) throw new Error('UPnP answered ' + r.status); return t; };
+// Asks the router itself where its UPnP description is. Answers from, or pointing to, anything else are ignored.
+function askUpnp(ip) {
+  return new Promise(done => {
+    const s = dgram.createSocket('udp4'), end = v => { clearTimeout(t); try { s.close(); } catch {} done(v); }, t = setTimeout(end, process.env.POLL ? 600 : 2500, null);
+    s.on('error', () => {});
+    s.on('message', (m, from) => { try { const u = new URL(/^location:\s*(\S+)/im.exec(String(m))[1]); if (from.address === ip && u.hostname === ip && u.protocol === 'http:') end(u.href); } catch {} });
+    for (const to of [ip, '239.255.255.250']) for (const st of ['urn:schemas-upnp-org:device:InternetGatewayDevice:1', 'urn:schemas-upnp-org:device:InternetGatewayDevice:2', 'upnp:rootdevice'])
+      s.send(`M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: "ssdp:discover"\r\nMX: 1\r\nST: ${st}\r\n\r\n`, SSDP, to, () => {});
+  });
+}
+async function findUpnp(ip) {
+  const at = await askUpnp(ip); if (!at) return null;
+  const xml = await xmlText(at), services = [...xml.matchAll(/<service>([\s\S]*?)<\/service>/g)].map(m => ({ type: tag(m[1], 'serviceType'), url: tag(m[1], 'controlURL') })), base = tag(xml, 'URLBase') || at;
+  const pick = re => { const s = services.find(x => re.test(x.type)); if (!s) return null; const u = new URL(s.url, base); return u.hostname === ip && u.protocol === 'http:' ? { type: s.type, url: u.href } : null; };
+  return { name: tag(xml, 'friendlyName').slice(0, 60), maker: tag(xml, 'manufacturer').slice(0, 60), model: (([a, b]) => b.includes(a) ? b : (a + ' ' + b).trim())([tag(xml, 'modelName'), tag(xml, 'modelNumber')]).slice(0, 60),
+    common: pick(/:WANCommonInterfaceConfig:/), wan: pick(/:WANIPConnection:/) || pick(/:WANPPPConnection:/) };
+}
+// Only questions are asked. Nothing on the router is changed.
+const askWan = (s, what) => xmlText(s.url, { method: 'POST', headers: { 'Content-Type': 'text/xml; charset="utf-8"', SOAPAction: `"${s.type}#${what}"` },
+  body: `<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:${what} xmlns:u="${s.type}"></u:${what}></s:Body></s:Envelope>` });
+const run = (cmd, args) => new Promise(done => execFile(cmd, args, { windowsHide: true, timeout: 8000 }, (e, out) => done(e ? null : String(out))));
+function ownNet(ip) {
+  for (const i of Object.values(os.networkInterfaces()).flat()) if (i.family === 'IPv4' && !i.internal) {
+    const size = 2 ** (32 - i.netmask.split('.').reduce((n, x) => n + (+x).toString(2).replace(/0/g, '').length, 0));
+    if (size > 2 && Math.floor(num4(i.address) / size) === Math.floor(num4(ip) / size)) return i;
+  }
+  return null;
+}
+// The list this computer keeps of who answers on the home network: [IP, MAC]
+async function neighbours() {
+  const out = process.env.ARP || process.platform === 'linux' ? await fs.promises.readFile(process.env.ARP || '/proc/net/arp', 'utf8').catch(() => '') : await run('arp', ['-a']) || '';
+  return out.split('\n').map(l => { const m = /(\d+\.\d+\.\d+\.\d+)\s+(?:0x\w+\s+0x(\w+)\s+)?((?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2})/i.exec(l); return m && (m[2] == null || parseInt(m[2], 16) & 2) ? [m[1], m[3].replace(/-/g, ':').toUpperCase()] : null; })
+    .filter(x => x && x[1] !== '00:00:00:00:00:00' && !(parseInt(x[1].slice(0, 2), 16) & 1));       // no empty or group addresses
+}
+// One tiny packet to each address makes this computer check who is there.
+async function sweep(ip) {
+  const s = dgram.createSocket('udp4'), base = ip.split('.').slice(0, 3).join('.') + '.'; s.on('error', () => {});
+  for (let i = 1; i < 255; i++) { s.send(Buffer.alloc(1), 9, base + i, () => {}); if (i % 32 === 0) await nap(40); }
+  await nap(200); s.close();
+}
+async function scan(s, ip) {
+  const own = ownNet(ip); s.near = !!own || !!process.env.ARP; if (!s.near) return;
+  if (!process.env.ARP) { await sweep(ip); await nap(s.seen.size ? 8000 : 1500); }     // later checks wait until old entries are gone
+  const now = Date.now(), list = await neighbours();
+  if (own) for (const i of Object.values(os.networkInterfaces()).flat()) if (i.family === 'IPv4' && !i.internal) list.push([i.address, i.mac.toUpperCase(), HA ? 'Home Assistant' : os.hostname()]);
+  for (const [at, mac, name] of list) {
+    if (!near24(at, ip) || !isMac(mac)) continue;
+    if (at === ip) { s.mac = mac; continue; }
+    const old = s.seen.get(mac); if (old?.last === now) continue;
+    s.seen.set(mac, { ...old, ip: at, last: now, ...(name && { name, asked: Infinity }) });
+  }
+  s.seen.delete(s.mac); for (const [mac, x] of s.seen) if (now - x.last > STAY) s.seen.delete(mac);
+  // Most routers know the names of their devices.
+  const names = new dns.promises.Resolver({ timeout: 1500, tries: 1 }); names.setServers([ip]);
+  const todo = [...s.seen.values()].filter(x => now - (x.asked || 0) > (x.name ? 1800000 : 600000));
+  for (let i = 0; i < todo.length; i += 16) await Promise.all(todo.slice(i, i + 16).map(async x => { x.asked = now; const n = (await names.reverse(x.ip).catch(() => []))[0]?.split('.')[0]; if (n && !/^\d+$/.test(n)) x.name = n.slice(0, 60); }));
+}
+const scanNow = (s, ip) => s.job ??= scan(s, ip).catch(e => console.error('Looking for devices:', e.message)).finally(() => { s.job = null; });
+async function answers(ip, port) {
+  const one = p => new Promise(done => { const c = net.connect({ host: ip, port: p }), end = v => { c.destroy(); done(v); }; c.setTimeout(2000, () => end(false)); c.on('connect', () => end(true)); c.on('error', e => end(e.code === 'ECONNREFUSED')); });
+  const ports = port ? [+port] : [80, 443, 53]; if ((await Promise.all(ports.map(one))).includes(true)) return true;
+  return /ttl=/i.test(await run('ping', process.platform === 'win32' ? ['-n', '1', '-w', '1500', ip] : ['-c', '1', '-W', '2', ip]) || '');
+}
+// Many routers count only to 4 GB and then start again. A restart also starts at zero, but then the connection is new.
+const BIG = 2 ** 32, wrapped = (last, now, since, gap) => now < last && last > BIG / 2 && last < BIG && !(since != null && since * 1000 < gap + 5000);
+// Devices that another router here already shows, with more detail.
+function elsewhere(k) {
+  const out = new Set(), add = r => { for (const d of active[r.id]?.data?.devices || []) out.add(d.mac); }, at = settings.routers.findIndex(r => r.id === k);
+  settings.routers.forEach((r, i) => { if (r.kind !== 'other' || i < at) add(r); }); return out;
+}
+async function otherStatus(s) {
+  const r = router(s.k), [ip, port] = r.address.split(':'), t = Date.now();
+  if (!s.upnp && t - (s.asked || 0) > (process.env.POLL ? 1500 : 120000)) { s.asked = t; s.upnp = await findUpnp(ip).catch(() => null); s.bad = 0; s.slow = null; }
+  if (t - (s.scanned || 0) > SCAN) { s.scanned = t; const job = scanNow(s, ip); if (!s.first) { s.first = true; await job; } }
+  let count = null;
+  if (s.upnp?.common) try {
+    const [rx, tx] = (await Promise.all(['Received', 'Sent'].map(async x => tag(await askWan(s.upnp.common, 'GetTotalBytes' + x), 'NewTotalBytes' + x)))).map(v => v === '' ? NaN : +v < 0 ? +v + BIG : +v);
+    if (Number.isFinite(rx) && Number.isFinite(tx)) count = { t: Date.now(), rx, tx }; else s.upnp.common = null;
+    s.bad = 0;
+  } catch { if (++s.bad >= 3) s.upnp = null; }
+  if (!s.slow || t - s.slow.t > 30000) {
+    const w = s.upnp?.wan, q = async (x, what) => x ? askWan(x, what).catch(() => '') : '';
+    const [st, ext, line] = await Promise.all([q(w, 'GetStatusInfo'), q(w, 'GetExternalIPAddress'), q(s.upnp?.common, 'GetCommonLinkProperties')]);
+    s.slow = { t, state: tag(st, 'NewConnectionStatus'), uptime: tag(st, 'NewUptime'), ip: tag(ext, 'NewExternalIPAddress'), down: +tag(line, 'NewLayer1DownstreamMaxBitRate') || 0, up: +tag(line, 'NewLayer1UpstreamMaxBitRate') || 0 };
+  }
+  if (!count && t - (s.there || 0) > (process.env.POLL ? 300 : 15000)) { if (!await answers(ip, port)) throw new Error('no answer'); s.there = t; }
+  const w = s.slow, since = w.uptime === '' || !Number.isFinite(+w.uptime) ? null : +w.uptime + (Date.now() - w.t) / 1000; let down = null, up = null;
+  if (count) {                                       // speed over the last 10 seconds, because some routers count in steps
+    const l = s.marks.at(-1), full = (m, x) => m[x] + m[x + 'w'] * BIG; count.rxw = l?.rxw || 0; count.txw = l?.txw || 0;
+    if (l) for (const x of ['rx', 'tx']) if (count[x] < l[x]) { if (wrapped(l[x], count[x], since, count.t - l.t)) count[x + 'w']++; else s.marks = []; }
+    s.marks.push(count); while (s.marks.length > 2 && count.t - s.marks[1].t >= 10000) s.marks.shift();
+    const a = s.marks[0], per = x => Math.max(0, full(count, x) - full(a, x)) * 8000 / (count.t - a.t); if (count.t > a.t) { down = per('rx'); up = per('tx'); }
+  }
+  // Names and devices from router integrations in Home Assistant, if there are any.
+  const skip = elsewhere(s.k), names = new Map(found.trackers.filter(x => x.name).map(x => [x.mac, x.name])), devices = new Map();
+  for (const [mac, x] of s.seen) devices.set(mac, { name: names.get(mac) || x.name || '', ip: x.ip });
+  for (const x of found.trackers) if (x.home && x.ip && near24(x.ip, ip) && x.ip !== ip && !devices.has(x.mac)) devices.set(x.mac, { name: x.name, ip: x.ip });
+  const near = !!s.near || devices.size > 0, mbps = v => v ? Math.round(v / 1e6) + ' Mbps' : '', u = s.upnp;
+  const details = [{ title: 'Router', items: [['Name', u?.name], ['Maker', u?.maker], ['Model', u?.model], ['MAC address', s.mac]] },
+    { title: 'Internet', items: [['Status', w.state], ['Address', w.ip], ['Line speed down', mbps(w.down)], ['Line speed up', mbps(w.up)]] },
+    { title: 'What this router shares', items: [['Total speed', count ? 'Yes' : 'No. Turn on UPnP in the router to see it'], ['Devices', near ? 'Yes' : 'No. This app is on another network'], ['Speed per device', 'No']] }]
+    .map(g => ({ ...g, items: g.items.filter(i => i[1]) })).filter(g => g.items.length);
+  return { ms: 0, total: count ? { down: count.rx, up: count.tx, name: 'upnp', wrap: true, since } : null, counted: !!count, near, internet: w.state || (quality.online == null ? '' : quality.online ? 'Connected' : 'Down'),
+    ip: w.ip, uptime: since, firmware: u?.model || u?.name || '', gateway: '', wifi: [], down, up, details,
+    devices: [...devices].filter(([mac]) => !skip.has(mac) && mac !== s.mac).map(([mac, x]) => ({ name: x.name, ip: x.ip, mac, link: 'Home network', signal: '', time: '', up: null, down: null, ms: 0 })) };
+}
+// Finds the router this computer uses, and which type it is.
+async function findRouter() {
+  let ip = process.env.GATEWAY || null;
+  if (!ip && process.platform === 'linux') { const m = /^\S+\t00000000\t([0-9A-F]{8})\t/m.exec(await fs.promises.readFile('/proc/net/route', 'utf8').catch(() => '')); if (m) ip = m[1].match(/../g).reverse().map(x => parseInt(x, 16)).join('.'); }
+  else if (!ip) ip = /^\s*0\.0\.0\.0\s+0\.0\.0\.0\s+(\d+\.\d+\.\d+\.\d+)\s/m.exec(await run('route', ['print', '-4', '0.0.0.0']) || '')?.[1];
+  if (!ip || !homeAddress(ip)) throw new Refused('Your router was not found. Enter its address by hand.');
+  const ask = (p, o) => fetch('http://' + ip + p, { ...o, signal: AbortSignal.timeout(5000) }).then(r => r.text()).catch(() => ''), page = await ask(LUCI), form = /name="luci_password"/.test(page);
+  const kind = form && /cudy/i.test(page) ? 'cudy' : form && /"jsonrpc"/.test(await ask('/ubus/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"jsonrpc":"2.0","id":1,"method":"list","params":[]}' })) ? 'openwrt' : 'other';
+  const bare = ip.split(':')[0], u = await findUpnp(bare).catch(() => null), own = kind === 'other' && [u?.model, u?.name].find(x => x && /[a-z]{2}/i.test(x));
+  return { address: ip, kind, name: text40(own || '') || { cudy: 'Cudy', openwrt: 'OpenWrt', other: 'My router' }[kind], here: settings.routers.some(r => host(r) === bare) };
+}
+
 // ---------- files ----------
 function load(name, fallback) {
   try { return { ...fallback, ...JSON.parse(fs.readFileSync(file(name), 'utf8')) }; }
@@ -258,8 +381,10 @@ function store(name, data) {
 // ---------- routers ----------
 const KINDS = {
   cudy: { login: cudyLogin, status: cudyStatus, logout: s => cudyFetch(s, LUCI + 'admin/logout'), user: 'admin' },
-  openwrt: { login: openwrtLogin, status: openwrtStatus, logout: s => ubus(s, 'session', 'destroy'), user: 'root' }
+  openwrt: { login: openwrtLogin, status: openwrtStatus, logout: s => ubus(s, 'session', 'destroy'), user: 'root' },
+  other: { login: async (base, password, user, k) => ({ k, seen: new Map(), marks: [], bad: 0 }), status: otherStatus, logout: async () => {}, user: '' }
 };
+const open = k => router(k)?.kind === 'other';       // needs no login
 const plainAddress = a => String(a || '').trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
 const settings = load('settings.json', { devices: {}, events: [], jobs: [], outages: [], tests: [], paused: {}, extras: [], rules: [], auto: { on: HA, time: '03:30' }, weekly: { on: true } });
 // A copy made for someone else (shared.txt) starts empty.
@@ -301,9 +426,10 @@ async function saveLogin(k, user, password) {
   logins[k] = HA ? { user, password } : { user, secret: await dpapi('Protect', Buffer.from(password).toString('base64')) };
   delete savedBad[k]; store('logins.json', logins);
 }
-const signIn = (k, password, user) => { const r = router(k); return KINDS[r.kind].login('http://' + r.address, password, user); };
+const signIn = (k, password, user) => { const r = router(k); return KINDS[r.kind].login('http://' + r.address, password, user, k); };
 const signOut = (k, s) => KINDS[router(k)?.kind || (s.jar ? 'cudy' : 'openwrt')].logout(s).catch(() => {});
 async function useSaved(k) {
+  if (open(k)) return signIn(k);
   const l = loginFor(k);
   if (!l) throw new Refused('No login is saved for this router.');
   let password = l.password;
@@ -324,7 +450,10 @@ async function ha(p, body) {
 const FIND = `{% set ns = namespace(o=[]) %}{% for s in (states.switch | list) + (states.button | list) if s.entity_id is search('_wifi_(2_4g|5g)_enabled$|_internet_access$|^button\\..*_reboot$') %}{% set ns.o = ns.o + [[s.entity_id, s.state, (device_attr(s.entity_id, 'name_by_user') or device_attr(s.entity_id, 'name') or '') | string, (device_attr(s.entity_id, 'connections') | string) ~ ' ' ~ (device_attr(s.entity_id, 'identifiers') | string)]] %}{% endfor %}{{ ns.o | to_json }}`;
 // All switches, choices and buttons on the same Home Assistant device as the Wi-Fi switches.
 const FIND_ALL = ids => `{% set ns = namespace(o=[]) %}{% for e in ${JSON.stringify(ids)} %}{% for x in device_entities(device_id(e)) if x.split('.')[0] in ['switch', 'select', 'button'] and states[x] is not none %}{% set ns.o = ns.o + [[e, x, states(x), (state_attr(x, 'friendly_name') or x) | string, state_attr(x, 'options') or []]] %}{% endfor %}{% endfor %}{{ ns.o | to_json }}`;
-const found = { t: 0, boxes: {}, clients: {}, error: '' };   // boxes: prefix -> entities, clients: MAC -> switch
+// Other brands: devices whose web address is the router, or that have a restart button, and what router integrations track.
+const FIND_ROUTERS = `{% set ns = namespace(d=[], b=[], o=[], t=[]) %}{% for s in (states.button | list) + (states.switch | list) %}{% set d = device_id(s.entity_id) %}{% if d and d not in ns.d %}{% set ns.d = ns.d + [d] %}{% endif %}{% if d and s.attributes.device_class is defined and s.attributes.device_class == 'restart' %}{% set ns.b = ns.b + [d] %}{% endif %}{% endfor %}{% for d in ns.d %}{% set u = (device_attr(d, 'configuration_url') or '') | string %}{% if u or d in ns.b %}{% set ns.o = ns.o + [[d, (device_attr(d, 'name_by_user') or device_attr(d, 'name') or '') | string, u, d in ns.b]] %}{% endif %}{% endfor %}{% for s in states.device_tracker if s.attributes.mac is defined or s.attributes.mac_address is defined %}{% set a = s.attributes %}{% set ns.t = ns.t + [[s.state, (a.get('mac') or a.get('mac_address') or '') | string, (a.get('ip') or a.get('ip_address') or '') | string, (a.get('host_name') or s.name or '') | string]] %}{% endfor %}{{ {'devices': ns.o, 'trackers': ns.t} | to_json }}`;
+const FIND_ITEMS = ids => `{% set ns = namespace(o=[]) %}{% for d in ${JSON.stringify(ids)} %}{% for x in device_entities(d) if x.split('.')[0] in ['switch', 'select', 'button'] and states[x] is not none %}{% set ns.o = ns.o + [[d, x, states(x), (state_attr(x, 'friendly_name') or x) | string, state_attr(x, 'options') or [], (state_attr(x, 'device_class') or '') | string]] %}{% endfor %}{% endfor %}{{ ns.o | to_json }}`;
+const found = { t: 0, boxes: {}, clients: {}, others: {}, choices: [], trackers: [], error: '' };   // boxes: prefix -> entities, clients: MAC -> switch
 async function findControls() {
   if (!HA) return;
   try {
@@ -343,8 +472,22 @@ async function findControls() {
     }
     Object.assign(found, { t: Date.now(), boxes, clients, error: '' });
   } catch (e) { found.error = 'Home Assistant did not list its controls.'; console.error('Controls:', e.message); }
+  const mine = settings.routers.filter(r => r.kind === 'other'); if (!mine.length) { Object.assign(found, { others: {}, choices: [], trackers: [] }); return; }
+  try {
+    const { devices, trackers } = JSON.parse(await ha('/template', { template: FIND_ROUTERS })), others = {}, at = u => { try { return new URL(u).hostname; } catch { return ''; } };
+    for (const r of mine) { const d = r.prefix ? devices.find(x => x[0] === r.prefix) : devices.filter(x => at(x[2]) === host(r)).sort((a, b) => b[3] - a[3])[0]; if (d && /^[a-z0-9_]{1,80}$/i.test(d[0])) others[r.id] = { device: d[0], name: d[1], wifi: {}, items: [] }; }
+    const ids = [...new Set(Object.values(others).map(o => o.device))];
+    if (ids.length) for (const [from, id, state, name, options, type] of JSON.parse(await ha('/template', { template: FIND_ITEMS(ids) }))) for (const o of Object.values(others)) {
+      if (o.device !== from) continue;
+      if (!o.reboot && id.startsWith('button.') && (type === 'restart' || /_(reboot|restart)$/.test(id))) { o.reboot = { id, state }; continue; }
+      if (o.items.length < 40) o.items.push({ id, kind: id.split('.')[0], state, name: name.startsWith(o.name + ' ') ? name.slice(o.name.length + 1) : name, options: (Array.isArray(options) ? options : []).slice(0, 60).map(String) });
+    }
+    Object.assign(found, { others, choices: devices.filter(x => x[3] || mine.some(r => at(x[2]) === host(r))).map(x => ({ id: x[0], name: x[1] || x[0] })).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 100),
+      trackers: trackers.map(([state, mac, ip, name]) => ({ home: state === 'home', mac: mac.replace(/-/g, ':').toUpperCase(), ip, name: clean(name) })).filter(x => isMac(x.mac)) });
+  } catch (e) { console.error('Other routers:', e.message); }
 }
 function boxOf(r) {
+  if (r.kind === 'other') return found.others[r.id];
   if (r.prefix) return found.boxes[r.prefix];
   const names = Object.keys(found.boxes);          // only guess when there is nothing to mix up
   return names.length === 1 && settings.routers.filter(x => x.kind === 'cudy').length === 1 ? found.boxes[names[0]] : undefined;
@@ -372,7 +515,7 @@ async function setWifi(k, band, on) {
 }
 async function setPause(mac, pause) {
   const pick = () => found.clients[mac], e = pick();
-  if (!usable(e)) throw new Refused('Home Assistant has no internet switch for this device. Turn on client controls in the Cudy integration’s options.');
+  if (!usable(e)) throw new Refused('Home Assistant has no internet switch for this device. On a Cudy, turn on client controls in its integration’s options.');
   await turn(e.id, !pause);
   return settled(pick, pause ? 'off' : 'on');
 }
@@ -386,7 +529,7 @@ async function setItem(r, id, value) {
 }
 async function pauseGroup(group, pause, can) {
   const macs = Object.keys(settings.devices).filter(m => settings.devices[m].group === group && known(m) && can(known(m).router)), list = macs.filter(m => usable(found.clients[m]));
-  if (!list.length) throw new Refused('Home Assistant has no internet switch for the devices in this group. Turn on client controls in the Cudy integration’s options.');
+  if (!list.length) throw new Refused('Home Assistant has no internet switch for the devices in this group. On a Cudy, turn on client controls in its integration’s options.');
   for (const m of list) await turn(found.clients[m].id, !pause);
   const want = pause ? 'off' : 'on', left = () => list.filter(m => found.clients[m]?.state !== want);
   for (const ms of [1500, 4000, 6000]) {
@@ -448,7 +591,7 @@ for (const x of Object.values(usage.known)) { const m = !x.link && /^(.*?)\s*((?
 function gained(k, r, total, now) {
   const all = usage.counter ??= {}, last = all[k];
   if (last && last.name === total.name && (last.day === dayOf(now) || now - last.t < 600000))
-    for (const x of ['down', 'up']) r[x] += total[x] >= last[x] ? total[x] - last[x] : total[x];
+    for (const x of ['down', 'up']) r[x] += total[x] >= last[x] ? total[x] - last[x] : total.wrap && wrapped(last[x], total[x], total.since, now - last.t) ? total[x] - last[x] + BIG : total[x];
   all[k] = { ...total, t: now, day: dayOf(now) };
 }
 const plus = (o, x) => { o.down += (x.down || 0) * (x.ms || 0) / 8000; o.up += (x.up || 0) * (x.ms || 0) / 8000; };
@@ -541,7 +684,7 @@ function drop(k, message) {
 const retry = {};
 function later(k, ms) { clearTimeout(retry[k]); retry[k] = setTimeout(connect, ms, k); }
 async function connect(k) {
-  if (active[k] || !router(k) || !loginFor(k) || savedBad[k]) return;
+  if (active[k] || !router(k) || (!open(k) && (!loginFor(k) || savedBad[k]))) return;
   try { const s = await useSaved(k); if (active[k] || !router(k)) return signOut(k, s); active[k] = { s, good: Date.now() }; delete ended[k]; console.log(router(k).name + ': logged in'); read(k); }
   catch (e) { console.error(k + ':', e.message); if (!savedBad[k]) { ended[k] = 'Can’t reach this router. Trying again…'; later(k, 30000); } }
 }
@@ -615,11 +758,11 @@ async function checkRest() {
 function ruleBody(b) {
   const r = router(b?.router), on = !!b?.on, need = kind => { if (!r || (kind && r.kind !== kind)) throw new Refused('Choose a router for this.'); }, ha = () => { if (!HA) throw new Refused('This works in the Home Assistant app only.'); };
   switch (b?.action) {
-    case 'reboot': need(); if (r.kind === 'cudy') ha(); return { action: 'reboot', router: r.id };
+    case 'reboot': need(); if (r.kind !== 'openwrt') ha(); return { action: 'reboot', router: r.id };
     case 'restartwifi': need('openwrt'); return { action: 'restartwifi', router: r.id };
     case 'radio': need('openwrt'); if (!/^[a-z0-9_]{1,20}$/i.test(b.radio)) break; return { action: 'radio', router: r.id, radio: b.radio, on };
     case 'wifi': need('cudy'); ha(); if (!['2.4 GHz', '5 GHz'].includes(b.band)) break; return { action: 'wifi', router: r.id, band: b.band, on };
-    case 'entity': need('cudy'); ha(); if (!/^switch\.[a-z0-9_]{1,120}$/.test(b.id)) break; return { action: 'entity', router: r.id, id: b.id, value: !!b.value, name: text40(b.name) };
+    case 'entity': need(); ha(); if (r.kind === 'openwrt' || !/^switch\.[a-z0-9_]{1,120}$/.test(b.id)) break; return { action: 'entity', router: r.id, id: b.id, value: !!b.value, name: text40(b.name) };
     case 'group': ha(); if (!text40(b.group)) break; return { action: 'group', group: text40(b.group), on };
     case 'speedtest': return { action: 'speedtest' };
   }
@@ -671,7 +814,7 @@ async function sendSensors() {
   const s = view(null), top = root(s), d = top && s.status[top.id], online = Object.values(s.status).flatMap(x => x.state === 'ok' ? x.devices.map(y => y.mac) : []);
   const set = (id, state, name, a = {}) => ha('/states/' + id, { state: String(state), attributes: { friendly_name: 'My Network ' + name, ...a } });
   const rate = { unit_of_measurement: 'Mbit/s', device_class: 'data_rate', state_class: 'measurement' }, total = { unit_of_measurement: 'GB', device_class: 'data_size', state_class: 'total_increasing' };
-  if (d?.state === 'ok') {
+  if (d?.state === 'ok' && d.counted !== false) {
     await set('sensor.my_network_download', ((d.down || 0) / 1e6).toFixed(2), 'download', rate); await set('sensor.my_network_upload', ((d.up || 0) / 1e6).toFixed(2), 'upload', rate);
     await set('sensor.my_network_download_today', (d.today.down / 1e9).toFixed(2), 'download today', total); await set('sensor.my_network_upload_today', (d.today.up / 1e9).toFixed(2), 'upload today', total);
   }
@@ -733,24 +876,24 @@ function view(mine) {                              // mine = null: everything
   const extra = d => { const o = Object.hasOwn(settings.devices, d.mac) ? settings.devices[d.mac] : {}, k = known(d.mac), c = Object.hasOwn(found.clients, d.mac) ? found.clients[d.mac] : null;
     return { ...d, given: o.name || '', type: o.type || '', trusted: !!o.trusted, watch: !!o.watch, limit: o.limit || 0, group: o.group || '', via: o.via || '', sched: o.sched || null, isNew: !!k?.isNew && !o.trusted, first: k?.first, today: today(d.mac), paused: usable(c) ? c.state === 'off' : null }; };
   const routers = settings.routers.map(r => {
-    const a = active[r.id], box = r.kind === 'cudy' ? boxOf(r) : null, g = a?.data?.gateway;
+    const a = active[r.id], box = r.kind !== 'openwrt' ? boxOf(r) : null, g = a?.data?.gateway;
     return { id: r.id, kind: r.kind, name: r.name, address: r.address, prefix: r.prefix || '', user: KINDS[r.kind].user,
       via: r.via || 'auto', parent: r.via === 'none' ? null : router(r.via)?.id || (g && settings.routers.find(x => x !== r && host(x) === g.trim())?.id) || null, items: box?.items || [], reboot: r.kind === 'openwrt' ? !!a?.data && a.data.can.reboot : pressable(box?.reboot),
       wifi: box ? Object.fromEntries(Object.entries(box.wifi).map(([b, e]) => [b, usable(e) ? e.state : null])) : {} };
   });
   for (const { id: k } of settings.routers) {
     const a = active[k], l = loginFor(k), saved = l ? { user: l.user, bad: savedBad[k], fixed: !Object.hasOwn(logins, k) } : null;
-    if (!a || (mine && !mine.has(k))) { status[k] = { state: 'login', message: a ? undefined : ended[k], saved }; continue; }
+    if (!a || (mine && !mine.has(k) && !open(k))) { status[k] = { state: 'login', message: a ? undefined : ended[k], saved }; continue; }
     if (a.error || !a.data) { status[k] = { state: 'error', message: a.error || 'Reading the router…', saved }; continue; }
     for (const d of a.data.devices) online.add(d.mac);
     const days = Object.keys(usage.days).sort().reverse().filter(x => usage.days[x][k]).map(x => ({ day: x, down: usage.days[x][k].down, up: usage.days[x][k].up }));
     status[k] = { state: 'ok', ...a.data, total: undefined, saved, days: days.slice(0, 31), today: days[0]?.day === dayOf(now) ? days[0] : { down: 0, up: 0 }, devices: a.data.devices.map(extra) };
   }
-  const any = !mine || mine.size > 0;
+  const any = !mine || mine.size > 0 || settings.routers.some(r => r.kind === 'other');
   // Offline = seen before, but not connected now. Only judged when its router can be read.
   return { ha: HA, canSave, now, zone: clock(now), routers, status, test, jobs: settings.jobs, controlError: HA ? found.error : '', extras: settings.extras, auto: settings.auto, weekly: settings.weekly, rules: settings.rules,
     links: any ? Object.fromEntries(settings.routers.filter(r => usage.link?.[r.id]).map(r => [r.id, usage.link[r.id].slice(-288)])) : {},
-    boxes: HA ? Object.entries(found.boxes).map(([id, b]) => ({ id, name: b.name || id })) : [], tests: settings.tests.slice(0, 20),
+    boxes: HA ? Object.entries(found.boxes).map(([id, b]) => ({ id, name: b.name || id })) : [], choices: HA ? found.choices : [], tests: settings.tests.slice(0, 20),
     offline: Object.entries(usage.known).filter(([mac, x]) => status[x.router]?.state === 'ok' && !online.has(mac)).map(([mac, x]) => extra({ ...x, mac })),
     events: any ? settings.events.slice(0, 60) : [], outages: settings.outages.slice(0, 20), quality: { online: quality.online, points: quality.points } };
 }
@@ -801,7 +944,7 @@ function changeSettings(b) {
 // ---------- backup: names, settings and history, never logins ----------
 const backup = () => ({ app: 'my-network', version: 1, saved: new Date().toISOString(), settings: { routers: settings.routers, devices: settings.devices, extras: settings.extras, auto: settings.auto, weekly: settings.weekly, rules: settings.rules, outages: settings.outages, tests: settings.tests }, usage: { days: usage.days, known: usage.known } });
 function restore(b) {
-  const s = b.settings, u = b.usage, obj = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {}, arr = x => Array.isArray(x) ? x : [], num = x => Number.isFinite(x) && x >= 0 ? x : 0, idOk = x => /^(cudy|tplink|(cudy|openwrt)_[0-9a-f]{8})$/.test(x);
+  const s = b.settings, u = b.usage, obj = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {}, arr = x => Array.isArray(x) ? x : [], num = x => Number.isFinite(x) && x >= 0 ? x : 0, idOk = x => /^(cudy|tplink|(cudy|openwrt|other)_[0-9a-f]{8})$/.test(x);
   if (b.app !== 'my-network' || !s || !u) throw new Refused('This is not a My Network backup.');
   const routers = [];
   for (const r of arr(s.routers).slice(0, 12)) if (r && idOk(r.id) && Object.hasOwn(KINDS, String(r.kind)) && homeAddress(r.address) && !routers.some(x => x.id === r.id || x.address === r.address)) routers.push({ id: r.id, kind: r.kind, name: text40(r.name) || r.kind, address: r.address, ...(/^[a-z0-9_]{1,80}$/.test(r.prefix) && { prefix: r.prefix }), ...(idOk(r.via) && { via: r.via }) });
@@ -816,19 +959,19 @@ function restore(b) {
   Object.assign(settings, { routers, devices, extras, outages: arr(s.outages).slice(0, 100).filter(o => num(o?.from)).map(o => ({ from: o.from, to: num(o.to) || o.from })), tests: arr(s.tests).slice(0, 50).filter(x => num(x?.t)).map(x => Object.fromEntries(['t', 'ping', 'jitter', 'down', 'up', 'bytes'].map(k => [k, num(x[k])]))) });
   if (minutes(s.auto?.time) != null) settings.auto = { on: !!s.auto.on, time: s.auto.time }; if (s.weekly) settings.weekly = { on: !!s.weekly.on };
   settings.rules = []; for (const x of arr(s.rules).slice(0, 40)) try { settings.rules.push(setRule(x)); } catch {}
-  optionAddress(); Object.assign(usage, { days, known: seen }); dirty = true; save(); saveSettings(); if (HA) for (const r of settings.routers) connect(r.id);
+  optionAddress(); Object.assign(usage, { days, known: seen }); dirty = true; save(); saveSettings(); for (const r of settings.routers) if (HA || open(r.id)) connect(r.id);
   return { message: `Restored ${routers.length} routers and ${Object.keys(devices).length} device settings.` };
 }
 function changeRouters(b) {
   const name = text40(b.name);
   if (b.action === 'add') {
     const address = plainAddress(b.address);
-    if (!Object.hasOwn(KINDS, String(b.kind))) throw new Refused('Choose Cudy or OpenWrt.');
+    if (!Object.hasOwn(KINDS, String(b.kind))) throw new Refused('Choose the type of router.');
     if (!homeAddress(address)) throw new Refused('Enter a home network address, such as 192.168.1.1.');
     if (settings.routers.some(r => r.address === address)) throw new Refused('A router with this address is already here.');
     if (settings.routers.length >= 12) throw new Refused('12 routers is the most this app can show.');
     const id = b.kind + '_' + crypto.randomBytes(4).toString('hex');
-    settings.routers.push({ id, kind: b.kind, name: name || (b.kind === 'cudy' ? 'Cudy' : 'OpenWrt'), address }); saveSettings(); return { id };
+    settings.routers.push({ id, kind: b.kind, name: name || { cudy: 'Cudy', openwrt: 'OpenWrt', other: 'My router' }[b.kind], address }); saveSettings(); if (open(id)) { connect(id); findControls(); } return { id };
   }
   const r = router(b.id); if (!r) throw new Refused('Unknown router.');
   if (b.action === 'edit') {
@@ -849,7 +992,7 @@ async function control(b, can, byRule) {
     const mac = String(b.mac || '').toUpperCase(); if (!isMac(mac) || !known(mac) || !can(known(mac).router)) throw new Refused('Unknown device.');
     if (!HA) throw new Refused('This works in the Home Assistant app only.');
     const ok = await setPause(mac, !!b.on); alertLog(nameOf(mac) + (b.on ? ': internet paused' : ': internet back on'));
-    return { message: ok ? '' : 'Sent, but the Cudy has not confirmed it yet. Check again in a minute.' };
+    return { message: ok ? '' : 'Sent, but the router has not confirmed it yet. Check again in a minute.' };
   }
   if (b.action === 'group') {
     const g = text40(b.group); if (!g) throw new Refused('Unknown group.'); if (!HA) throw new Refused('This works in the Home Assistant app only.');
@@ -868,12 +1011,12 @@ async function control(b, can, byRule) {
     let ok; try { ok = await setWifi(r.id, b.band, !!b.on); } catch (e) { if (!b.on) { settings.jobs = others; saveSettings(); } throw e; }
     if (b.on && ok) { settings.jobs = others; }
     alertLog(`${clean(r.name)}: ${b.band} Wi-Fi turned ${b.on ? 'on' : 'off' + (mins ? ' for ' + mins + ' minutes' : '')}`); saveSettings();
-    return { message: ok ? '' : 'Sent, but the Cudy has not confirmed it yet. Check again in a minute.' };
+    return { message: ok ? '' : 'Sent, but the router has not confirmed it yet. Check again in a minute.' };
   }
   if (b.action === 'entity') {
-    if (!HA || r.kind !== 'cudy') throw new Refused('This works in the Home Assistant app only.');
+    if (!HA || r.kind === 'openwrt') throw new Refused('This works in the Home Assistant app only.');
     const name = boxOf(r)?.items?.find(x => x.id === b.id)?.name, ok = await setItem(r, String(b.id), b.value); if (active[r.id]) active[r.id].s.slow = null;
-    alertLog(`${clean(r.name)}: ${clean(name)}${b.value == null ? '' : ' ' + (b.value === true ? 'on' : b.value === false ? 'off' : clean(b.value))}`); return { message: ok ? '' : 'Sent, but the Cudy has not confirmed it yet. Check again in a minute.' };
+    alertLog(`${clean(r.name)}: ${clean(name)}${b.value == null ? '' : ' ' + (b.value === true ? 'on' : b.value === false ? 'off' : clean(b.value))}`); return { message: ok ? '' : 'Sent, but the router has not confirmed it yet. Check again in a minute.' };
   }
   if (b.action === 'radio' || b.action === 'restartwifi') {
     if (r.kind !== 'openwrt' || !active[r.id]?.data) throw new Refused('Log in to this router first.');
@@ -883,7 +1026,7 @@ async function control(b, can, byRule) {
     s.slow = null; alertLog(clean(r.name) + ': Wi-Fi restarted'); return {};
   }
   if (b.action === 'reboot') {
-    if (r.kind === 'cudy') {
+    if (r.kind !== 'openwrt') {
       if (!HA) throw new Refused('This works in the Home Assistant app only.');
       const e = boxOf(r)?.reboot; if (!pressable(e)) throw new Refused('Home Assistant has no working restart button for this router.');
       await ha('/services/button/press', { entity_id: e.id });
@@ -922,8 +1065,9 @@ http.createServer(async (req, res) => {
       return res.end(fs.readFileSync(path.join(__dirname, 'index.html')));
     }
     let id = /(?:^|;\s*)dash=([0-9a-f]{64})/.exec(req.headers.cookie || '')?.[1];
-    const mine = HA ? null : sessions.get(id) || new Set(), can = k => !mine || mine.has(k), member = !mine || mine.size > 0;
+    const mine = HA ? null : sessions.get(id) || new Set(), can = k => !mine || mine.has(k) || open(k), member = !mine || mine.size > 0 || settings.routers.some(r => r.kind === 'other');
     if (req.method === 'GET' && url === '/api/status') return send(res, 200, view(mine));
+    if (req.method === 'GET' && url === '/api/find') return send(res, 200, await findRouter());
     if (req.method === 'GET' && url === '/api/report') { if (!member) throw new Refused('Log in to a router first.'); return send(res, 200, [1, 7, 30].map(report)); }
     if (req.method === 'GET' && ['/api/backup', '/api/history'].includes(url)) {
       if (!member) throw new Refused('Log in to a router first.');
@@ -947,6 +1091,7 @@ http.createServer(async (req, res) => {
     }
     if (!['/api/login', '/api/logout', '/api/forget'].includes(url)) return send(res, 404, { message: 'Not found' });
     if (!router(k)) throw new Refused('Unknown router.');
+    if (open(k)) throw new Refused('This router needs no login.');
     if (url === '/api/logout') {
       if (mine?.delete(k) && active[k] && ![...sessions.values()].some(m => m.has(k))) { const s = active[k].s; drop(k, ''); save(); await signOut(k, s); }
       return send(res, 200, {});
@@ -974,6 +1119,7 @@ http.createServer(async (req, res) => {
   }
 }).listen(PORT, HOST, () => {
   console.log(HA ? 'My Network is running. Time here: ' + clock() : `Open http://localhost:${PORT}`);
-  if (HA) { for (const r of settings.routers) connect(r.id); listen(); }
+  for (const r of settings.routers) if (HA || open(r.id)) connect(r.id);
+  if (HA) listen();
   check(); setInterval(check, CHECK);
 });
