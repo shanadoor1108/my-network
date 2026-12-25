@@ -1,6 +1,6 @@
 # My Network for Home Assistant
 
-See your home network in one panel, with **any router**. You can see which devices are connected, whether the internet works, and how much data you use. With Cudy and OpenWrt routers you also see the speed of each device, and you can control the router.
+See your home network in one panel, with **any router**. You can see which devices are connected, whether the internet works, and how much data you use. With Cudy and OpenWrt routers you also see the speed of each device, and you can control the router. Netlink fibre routers also show their fibre signal.
 
 [![Add to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fshanadoor1108%2Fmy-network)
 
@@ -23,15 +23,16 @@ See your home network in one panel, with **any router**. You can see which devic
 
 ## Which routers work
 
-| | Any other router | Cudy | OpenWrt |
-|---|---|---|---|
-| Connected devices and new-device alerts | Yes | Yes | Yes |
-| Internet status, outages and speed test | Yes | Yes | Yes |
-| Total speed and data | If UPnP is on | Yes | Yes |
-| Speed and data of each device | No | Yes | Wi-Fi devices |
-| Wi-Fi networks and signal | No | Yes | Yes |
-| Restart, switches and automations | With a Home Assistant integration | With the Cudy Router integration | Yes |
-| Router password needed | No | Yes | Yes |
+| | Any other router | Cudy | OpenWrt | Netlink fibre |
+|---|---|---|---|---|
+| Connected devices and new-device alerts | Yes | Yes | Yes | Yes |
+| Internet status, outages and speed test | Yes | Yes | Yes | Yes |
+| Total speed and data | If UPnP is on | Yes | Yes | Yes |
+| Fibre signal | No | No | No | Yes |
+| Speed and data of each device | No | Yes | Wi-Fi devices | No |
+| Wi-Fi networks and signal | No | Yes | Yes | Signal only |
+| Restart, switches and automations | With a Home Assistant integration | With the Cudy Router integration | Yes | With a Home Assistant integration |
+| Router password needed | No | Yes | Yes | Yes, and a code |
 
 **Any other router** means brands like TP-Link, ASUS, Netgear, D-Link, Huawei, ZTE, Tenda, FRITZ!Box, or the box from your internet provider. Every brand locks its details differently, so the app shows what the router shares with every device at home.
 
@@ -45,12 +46,13 @@ See your home network in one panel, with **any router**. You can see which devic
 | **A router** | Any brand. Nothing to flash or install on it |
 | **For Cudy** | The original firmware. Tested with a WR3000 V1.0 |
 | **For OpenWrt** | The LuCI web page. Tested with OpenWrt 24.10 on a TP-Link RE650 v2 |
+| **For Netlink** | A fibre router that asks for a code at login. Made for the XPON+2GE+1POTS+2WIFI model |
 
-You can use one router or up to 12, in any mix. For the **Any other router** type, Home Assistant must be on the same network as that router.
+You can use one router or up to 12, in any mix. For the **Netlink** and **Any other router** types, Home Assistant must be on the same network as that router.
 
 To **control** a Cudy router, you also need the **Cudy Router** integration from HACS, version 1.3.51 or newer. Monitoring works without it.
 
-> This is an early version. Live monitoring was tested with the two routers above. The **Any other router** type was tested on a real Cudy WR3000 without its password, and with a simulated router. The buttons, automations and phone alerts were tested with simulated routers. Other brands have not been tried yet, so [tell us](https://github.com/shanadoor1108/my-network/issues) how yours works.
+> This is an early version. Live monitoring was tested with the two routers above. The **Any other router** type was tested on a real Cudy WR3000 without its password, and with a simulated router. The **Netlink** type was tested with saved pages of a real router, and its login with a simulated one. The buttons, automations and phone alerts were tested with simulated routers. Other brands have not been tried yet, so [tell us](https://github.com/shanadoor1108/my-network/issues) how yours works.
 
 ## Install
 
@@ -68,6 +70,20 @@ If the button does not work, go to **Settings > Apps > Install app**, open the m
 3. Choose **Add router**. **Any other router** is now ready, and its devices appear within a minute.
 4. For Cudy or OpenWrt, go to **Dashboard** and enter the username and password you use on the router's own web page.
 5. Repeat this for each router.
+
+### Netlink: type the code
+
+Netlink asks for a code at each login. The app shows it on the **Dashboard**:
+
+1. Enter the username and password of the router's own web page.
+2. Type the code you see next to **New code**.
+3. Choose **Log in**.
+
+The login is saved, so next time you type only the code. The app stays logged in until the router ends the login, for example after a restart. You then get an alert.
+
+![Netlink login with the code from the router](images/netlink-login.png)
+
+![Dashboard with a Netlink fibre router](images/netlink.png)
 
 The app tries to find out by itself which router is behind which. If it gets this wrong, change **Internet from** on the **Routers** page.
 
@@ -204,7 +220,8 @@ Before you **remove** the app, choose **Save backup** on the **Routers** page. R
 - Your devices, history and passwords are not sent to anyone.
 - The app contacts the internet only to check the connection (1.1.1.1 and 8.8.8.8) and to run speed tests (Cloudflare).
 - The app accepts only routers on your home network.
-- For the **Any other router** type, the app sends a tiny packet to each address on your home network about every 45 seconds, to see who is there.
+- Netlink remembers a login by address, not by browser. While My Network is logged in, other programs on the same Home Assistant could also open the router's pages.
+- For the **Netlink** and **Any other router** types, the app sends a tiny packet to each address on your home network about every 45 seconds, to see who is there.
 - The app runs on the host network, which it needs to see your devices. Its page still opens only through Home Assistant.
 - The file from **Save backup** does not contain passwords.
 
@@ -214,6 +231,8 @@ Before you **remove** the app, choose **Save backup** on the **Routers** page. R
 |---|---|
 | Login does not work | Use the login from the router's own web page. It is often `admin` on Cudy and `root` on OpenWrt |
 | Router is not reachable | Check that its address opens in a browser at home |
+| Netlink asks for its code again | The router ended the login. Type the new code on the **Dashboard** |
+| Netlink does not accept the code | Choose **New code** and type it exactly, with capital and small letters. Also check the username and password |
 | No total speed | Turn on UPnP in the router's settings. UPnP also lets devices at home open ports, so leave it off if you don't want that |
 | No devices on **Any other router** | Home Assistant must be on the same network as the router |
 | Several devices show as one | Some Wi-Fi extenders hide the devices behind them |

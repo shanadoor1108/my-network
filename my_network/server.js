@@ -1,4 +1,4 @@
-// My Network: dashboard for home routers. Cudy (stock firmware) and OpenWrt in full, any other router without a password.
+// My Network: dashboard for home routers. Cudy (stock firmware), OpenWrt and Netlink fibre with a login, any other router without a password.
 // The same files run on Windows (http://localhost:3001) and as a Home Assistant app.
 // Windows: passwords are kept only if you choose Save, encrypted by Windows for your account.
 // Home Assistant: passwords are kept in this app's private data folder.
@@ -14,7 +14,7 @@ const DATA = process.env.DATA_DIR || __dirname;
 const file = n => path.join(DATA, n);
 const LUCI = '/cgi-bin/luci/';
 const NO_SESSION = '0'.repeat(32);
-const POLL = { cudy: Number(process.env.POLL || 3500), openwrt: Number(process.env.POLL || 2000), other: Number(process.env.POLL || 3000) };   // time between readings
+const POLL = { cudy: Number(process.env.POLL || 3500), openwrt: Number(process.env.POLL || 2000), other: Number(process.env.POLL || 3000), netlink: Number(process.env.POLL || 5000) };   // time between readings
 const CHECK = Number(process.env.CHECK || 30000);  // time between internet, alert and timer checks
 const sessions = new Map();                        // browser cookie -> Set of routers it logged in to
 
@@ -160,6 +160,9 @@ async function ubus(s, object, method, args = {}) {
   return m.result[1] || {};
 }
 async function openwrtLogin(base, password, user) {
+  // Another router can have the same address, for example through a VPN. Then the password must not be sent.
+  const m = await fetch(base + '/ubus/', { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(10000), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'call', params: [NO_SESSION, 'session', 'access', {}] }) }).then(r => r.json()).catch(e => { if (e instanceof SyntaxError) return null; throw e; });
+  if (!m || !(m.result || m.error)) throw new Error('This is not an OpenWrt router, so the password was not sent.');
   try { return { base, sid: (await ubus({ base }, 'session', 'login', { username: user, password })).ubus_rpc_session, last: null, clients: new Map() }; }
   catch (e) { throw e instanceof LoggedOut ? new Refused('Wrong username or password.') : e; }
 }
@@ -356,6 +359,67 @@ async function otherStatus(s) {
     ip: w.ip, uptime: since, firmware: u?.model || u?.name || '', gateway: '', wifi: [], down, up, details,
     devices: [...devices].filter(([mac]) => !skip.has(mac) && mac !== s.mac).map(([mac, x]) => ({ name: x.name, ip: x.ip, mac, link: 'Home network', signal: '', time: '', up: null, down: null, ms: 0 })) };
 }
+// ---------- Netlink fibre routers (HGU) ----------
+// Their login page asks for a code. The code is always shown to you and typed by you: this app never fills it in.
+// The router remembers who logged in, so the code is needed again only after the router ends the login.
+class NeedsCode extends Refused {}
+async function hgu(s, p, opts = {}) {
+  const r = await fetch(s.base + p, { ...opts, redirect: 'manual', signal: AbortSignal.timeout(12000) });
+  return { status: r.status, html: new TextDecoder('gbk').decode(await r.arrayBuffer()) };
+}
+const isHguLogin = h => /\/boaform\/admin\/formLogin/i.test(h);
+// A status page, or LoggedOut when the router shows something else.
+async function hguPage(s, p, mark) {
+  const r = await hgu(s, '/' + p); if (r.status >= 500) throw new Error('answered ' + r.status);
+  if (r.status !== 200 || isHguLogin(r.html) || !mark.test(r.html)) throw new LoggedOut(); return r.html;
+}
+const hguForms = new Map();                        // router -> the login form that is waiting for its code
+async function hguCode(k) {
+  const r = await hgu({ base: 'http://' + router(k).address }, '/admin/login.asp'); if (!isHguLogin(r.html)) throw new Refused('This router did not show the Netlink login page.');
+  const field = n => (new RegExp(`name=['"]?${n}['"]?[^>]*value=['"]([^'"]*)['"]`, 'i').exec(r.html) || [])[1] || '';
+  const code = /verificationenable\s*=\s*"0"/.test(r.html) ? '' : (/getElementById\(['"]check_code['"]\)\.value\s*=\s*['"]([^'"]{1,12})['"]/.exec(r.html) || [])[1];
+  if (code == null) throw new Refused('This Netlink shows its code in a way this app does not know.');
+  hguForms.set(k, { token: field('csrftoken'), needed: !!code, t: Date.now() }); return { code };
+}
+async function hguLogin(base, password, user, k, code) {
+  const s = { base, k, seen: new Map(), marks: [] }, inside = () => hguPage(s, 'status_device_basic_info.asp', /Firmware Version/i).then(() => true, e => { if (e instanceof LoggedOut) return false; throw e; });
+  if (code === undefined) { if (await inside()) return s; throw new NeedsCode('The router asks for its code. Type the code you see here.'); }
+  const f = hguForms.get(k); hguForms.delete(k); if (!f || Date.now() - f.t > 600000) throw new Refused('The code is too old. Type the new one.');
+  if (f.needed && !code) throw new Refused('Type the code you see here.');
+  await hgu(s, '/boaform/admin/formLogin', { method: 'POST', headers: { Referer: base + '/admin/login.asp' }, body: new URLSearchParams({ username1: user, psd1: password, verification_code: code, username: user, psd: password, sec_lang: '0', loginSelinit: '', ismobile: '', csrftoken: f.token }) });
+  if (!await inside()) throw new Refused('The router did not accept this. Check the username, password and code.');
+  return s;
+}
+const items = (html, list) => [...html.matchAll(new RegExp(list + '\\.push\\(new it_nr\\(([\\s\\S]*?)\\)\\);', 'g'))].map(m => Object.fromEntries([...m[1].matchAll(/new it\("(\w+)",\s*(?:"([^"]*)"|(-?[\d.]+))\)/g)].map(x => [x[1], text(x[2] ?? x[3])])));
+const cells = html => Object.fromEntries([...html.matchAll(/<th[^<]*?(?:>|(?=\s[A-Z]))\s*([A-Z][^<>]*?)\s*<\/th>\s*<td[^>]*>([\s\S]*?)<\/td>/g)].map(m => [text(m[1]), text(m[2])]));
+const upMac = m => { const x = String(m || '').replace(/[^0-9a-f]/gi, '').toUpperCase(); return x.length === 12 ? x.match(/../g).join(':') : ''; };
+async function hguStatus(s) {
+  const [ip] = router(s.k).address.split(':'), t = Date.now();
+  // One page at a time, to go easy on the router. Only status pages are read.
+  const pon = cells(await hguPage(s, 'status_epon.asp', /Rx Power/i)), rx = +pon['Rx Bytes'], tx = +pon['Tx Bytes'];
+  if (!s.mid || t - s.mid.t > 15000) {
+    const lan = await hguPage(s, 'status_ethernet_info.asp', /ethers/), wl = await hguPage(s, 'status_wlan_info_11n.asp', /RSSI/);
+    const wifi = new Map(); for (const [row] of wl.matchAll(/<tr class="tbl_body">[\s\S]*?<\/tr>/g)) { const c = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(m => text(m[1])), mac = upMac(c[0]); if (mac && /^-?\d+$/.test(c[4])) wifi.set(mac, +c[4]); }
+    s.mid = { t, wifi, ports: items(lan, 'ethers'), leases: new Map(items(lan, 'clts').map(c => [upMac(c.macAddr), { ip: c.ipAddr, name: /^(wlan|eth|br|usb)\d*$|^unknown$/i.test(c.devname) ? '' : c.devname }])), link: [...lan.matchAll(/(Port_\d+)\s*(?:<[^>]*>\s*)+(\w+)\s*(?:<[^>]*>\s*)+(\d+\s*M)?/g)].map(m => [m[1].replace('_', ' '), m[2] === 'up' ? 'Connected' + (m[3] ? ', ' + m[3].replace(/\s*M$/, ' Mbps') : '') : 'No cable']) };
+  }
+  if (!s.slow || t - s.slow.t > 60000) s.slow = { t, info: cells(await hguPage(s, 'status_device_basic_info.asp', /Firmware Version/i)), wan: items(await hguPage(s, 'status_net_connet_info.asp', /WAN Status/i), 'links') };
+  if (t - (s.scanned || 0) > SCAN) { s.scanned = t; const job = scanNow(s, ip); if (!s.first) { s.first = true; await job; } }
+  const { wifi, leases, ports, link } = s.mid, { info, wan } = s.slow, net = wan.find(w => w.strStatus === 'up' && w.gateway) || wan[0] || {}, ok = Number.isFinite(rx) && Number.isFinite(tx); let down = null, up = null;
+  if (ok) {
+    const now = { t: Date.now(), rx, tx }, l = s.marks.at(-1); if (l && (rx < l.rx || tx < l.tx)) s.marks = [];
+    s.marks.push(now); while (s.marks.length > 2 && now.t - s.marks[1].t >= 10000) s.marks.shift();
+    const a = s.marks[0]; if (now.t > a.t) { down = (rx - a.rx) * 8000 / (now.t - a.t); up = (tx - a.tx) * 8000 / (now.t - a.t); }
+  }
+  const names = new Map(found.trackers.filter(x => x.name).map(x => [x.mac, x.name])), macs = new Set([...wifi.keys(), ...s.seen.keys()]), power = v => /-?\d/.test(v || '') ? (+/-?[\d.]+/.exec(v)[0]).toFixed(1) + ' dBm' : '', gb = v => v ? (v / 1e9).toFixed(1) + ' GB' : ''; macs.delete(s.mac);
+  return { ms: 0, total: ok ? { down: rx, up: tx, name: 'pon' } : null, counted: ok, near: true, internet: net.strStatus === 'up' ? 'Connected' : wan.length ? 'Down' : '', ip: net.ipAddr || '', uptime: null, fibre: power(pon['Rx Power']), gateway: '', firmware: info['Firmware Version'] || '', wifi: [], down, up,
+    details: [{ title: 'Router', items: [['Model', info['Device model']], ['Hardware', info['Hardware Version']], ['Firmware', info['Firmware Version']]] },
+      { title: 'Fibre', items: [['State', pon['Connect state']], ['Signal received', power(pon['Rx Power'])], ['Signal sent', power(pon['Tx Power'])], ['Temperature', /\d/.test(pon.Temperature || '') ? parseFloat(pon.Temperature).toFixed(0) + ' °C' : '']] },
+      { title: 'Internet', items: [['Status', net.strStatus], ['Type', net.protocol], ['Address', net.ipAddr], ['DNS', [net.dns1, net.dns2].filter(Boolean).join(', ')]] },
+      { title: 'LAN ports', items: link }, { title: 'Data since the router started', items: ports.flatMap(p => [[p.ifname.replace('_', ' ') + ' sent', gb(+p.tx_bytes)], [p.ifname.replace('_', ' ') + ' received', gb(+p.rx_bytes)]]) }]
+      .map(g => ({ ...g, items: g.items.filter(i => i[1]) })).filter(g => g.items.length),
+    devices: [...macs].map(mac => { const l = leases.get(mac), x = s.seen.get(mac); return { name: names.get(mac) || l?.name || x?.name || '', ip: x?.ip || l?.ip || '', mac, link: wifi.has(mac) ? 'Wi-Fi' : 'Home network', signal: wifi.has(mac) ? wifi.get(mac) + ' dBm' : '', time: '', up: null, down: null, ms: 0 }; }) };
+}
+
 // Finds the router this computer uses, and which type it is.
 async function findRouter() {
   let ip = process.env.GATEWAY || null;
@@ -363,9 +427,9 @@ async function findRouter() {
   else if (!ip) ip = /^\s*0\.0\.0\.0\s+0\.0\.0\.0\s+(\d+\.\d+\.\d+\.\d+)\s/m.exec(await run('route', ['print', '-4', '0.0.0.0']) || '')?.[1];
   if (!ip || !homeAddress(ip)) throw new Refused('Your router was not found. Enter its address by hand.');
   const ask = (p, o) => fetch('http://' + ip + p, { ...o, signal: AbortSignal.timeout(5000) }).then(r => r.text()).catch(() => ''), page = await ask(LUCI), form = /name="luci_password"/.test(page);
-  const kind = form && /cudy/i.test(page) ? 'cudy' : form && /"jsonrpc"/.test(await ask('/ubus/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"jsonrpc":"2.0","id":1,"method":"list","params":[]}' })) ? 'openwrt' : 'other';
+  const kind = isHguLogin(await ask('/admin/login.asp')) ? 'netlink' : form && /cudy/i.test(page) ? 'cudy' : form && /"jsonrpc"/.test(await ask('/ubus/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"jsonrpc":"2.0","id":1,"method":"list","params":[]}' })) ? 'openwrt' : 'other';
   const bare = ip.split(':')[0], u = await findUpnp(bare).catch(() => null), own = kind === 'other' && [u?.model, u?.name].find(x => x && /[a-z]{2}/i.test(x));
-  return { address: ip, kind, name: text40(own || '') || { cudy: 'Cudy', openwrt: 'OpenWrt', other: 'My router' }[kind], here: settings.routers.some(r => host(r) === bare) };
+  return { address: ip, kind, name: text40(own || '') || { cudy: 'Cudy', openwrt: 'OpenWrt', other: 'My router', netlink: 'Netlink' }[kind], here: settings.routers.some(r => host(r) === bare) };
 }
 
 // ---------- files ----------
@@ -382,7 +446,8 @@ function store(name, data) {
 const KINDS = {
   cudy: { login: cudyLogin, status: cudyStatus, logout: s => cudyFetch(s, LUCI + 'admin/logout'), user: 'admin' },
   openwrt: { login: openwrtLogin, status: openwrtStatus, logout: s => ubus(s, 'session', 'destroy'), user: 'root' },
-  other: { login: async (base, password, user, k) => ({ k, seen: new Map(), marks: [], bad: 0 }), status: otherStatus, logout: async () => {}, user: '' }
+  other: { login: async (base, password, user, k) => ({ k, seen: new Map(), marks: [], bad: 0 }), status: otherStatus, logout: async () => {}, user: '' },
+  netlink: { login: hguLogin, status: hguStatus, logout: async () => {}, user: 'admin' }
 };
 const open = k => router(k)?.kind === 'other';       // needs no login
 const plainAddress = a => String(a || '').trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
@@ -426,18 +491,18 @@ async function saveLogin(k, user, password) {
   logins[k] = HA ? { user, password } : { user, secret: await dpapi('Protect', Buffer.from(password).toString('base64')) };
   delete savedBad[k]; store('logins.json', logins);
 }
-const signIn = (k, password, user) => { const r = router(k); return KINDS[r.kind].login('http://' + r.address, password, user, k); };
+const signIn = (k, password, user, code) => { const r = router(k); return KINDS[r.kind].login('http://' + r.address, password, user, k, code); };
 const signOut = (k, s) => KINDS[router(k)?.kind || (s.jar ? 'cudy' : 'openwrt')].logout(s).catch(() => {});
-async function useSaved(k) {
+async function useSaved(k, code) {
   if (open(k)) return signIn(k);
   const l = loginFor(k);
   if (!l) throw new Refused('No login is saved for this router.');
   let password = l.password;
   if (l.secret) try { password = Buffer.from(await dpapi('Unprotect', l.secret), 'base64').toString(); }
   catch { savedBad[k] = 'The saved login can’t be read. Please enter it again.'; throw new Refused(savedBad[k]); }
-  try { const s = await signIn(k, password, l.user); delete savedBad[k]; return s; }
+  try { const s = await signIn(k, password, l.user, code); delete savedBad[k]; return s; }
   // Stop after one refusal, so a changed password can't lock the router.
-  catch (e) { if (e instanceof Refused) { savedBad[k] = 'Saved login refused: ' + e.message; throw new Refused(savedBad[k]); } throw e; }
+  catch (e) { if (e instanceof Refused && router(k)?.kind !== 'netlink') { savedBad[k] = 'Saved login refused: ' + e.message; throw new Refused(savedBad[k]); } throw e; }
 }
 
 // ---------- Home Assistant ----------
@@ -472,7 +537,7 @@ async function findControls() {
     }
     Object.assign(found, { t: Date.now(), boxes, clients, error: '' });
   } catch (e) { found.error = 'Home Assistant did not list its controls.'; console.error('Controls:', e.message); }
-  const mine = settings.routers.filter(r => r.kind === 'other'); if (!mine.length) { Object.assign(found, { others: {}, choices: [], trackers: [] }); return; }
+  const mine = settings.routers.filter(r => ['other', 'netlink'].includes(r.kind)); if (!mine.length) { Object.assign(found, { others: {}, choices: [], trackers: [] }); return; }
   try {
     const { devices, trackers } = JSON.parse(await ha('/template', { template: FIND_ROUTERS })), others = {}, at = u => { try { return new URL(u).hostname; } catch { return ''; } };
     for (const r of mine) { const d = r.prefix ? devices.find(x => x[0] === r.prefix) : devices.filter(x => at(x[2]) === host(r)).sort((a, b) => b[3] - a[3])[0]; if (d && /^[a-z0-9_]{1,80}$/i.test(d[0])) others[r.id] = { device: d[0], name: d[1], wifi: {}, items: [] }; }
@@ -487,7 +552,7 @@ async function findControls() {
   } catch (e) { console.error('Other routers:', e.message); }
 }
 function boxOf(r) {
-  if (r.kind === 'other') return found.others[r.id];
+  if (['other', 'netlink'].includes(r.kind)) return found.others[r.id];
   if (r.prefix) return found.boxes[r.prefix];
   const names = Object.keys(found.boxes);          // only guess when there is nothing to mix up
   return names.length === 1 && settings.routers.filter(x => x.kind === 'cudy').length === 1 ? found.boxes[names[0]] : undefined;
@@ -666,6 +731,7 @@ async function read(k) {
         a.s = s; return read(k);
       } catch (x) {
         if (active[k] !== a) return;
+        if (x instanceof NeedsCode) alertUser('router', clean(router(k).name) + ' asks for its code', 'Open My Network and type the code to see this router again.');
         if (x instanceof Refused) return drop(k, x.message);
         e = x;
       }
@@ -686,7 +752,7 @@ function later(k, ms) { clearTimeout(retry[k]); retry[k] = setTimeout(connect, m
 async function connect(k) {
   if (active[k] || !router(k) || (!open(k) && (!loginFor(k) || savedBad[k]))) return;
   try { const s = await useSaved(k); if (active[k] || !router(k)) return signOut(k, s); active[k] = { s, good: Date.now() }; delete ended[k]; console.log(router(k).name + ': logged in'); read(k); }
-  catch (e) { console.error(k + ':', e.message); if (!savedBad[k]) { ended[k] = 'Can’t reach this router. Trying again…'; later(k, 30000); } }
+  catch (e) { const ask = e instanceof NeedsCode; if (!ask) console.error(k + ':', e.message); if (!savedBad[k]) { ended[k] = ask ? e.message : 'Can’t reach this router. Trying again…'; later(k, ask ? 60000 : 30000); } }
 }
 
 // ---------- internet quality ----------
@@ -944,7 +1010,7 @@ function changeSettings(b) {
 // ---------- backup: names, settings and history, never logins ----------
 const backup = () => ({ app: 'my-network', version: 1, saved: new Date().toISOString(), settings: { routers: settings.routers, devices: settings.devices, extras: settings.extras, auto: settings.auto, weekly: settings.weekly, rules: settings.rules, outages: settings.outages, tests: settings.tests }, usage: { days: usage.days, known: usage.known } });
 function restore(b) {
-  const s = b.settings, u = b.usage, obj = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {}, arr = x => Array.isArray(x) ? x : [], num = x => Number.isFinite(x) && x >= 0 ? x : 0, idOk = x => /^(cudy|tplink|(cudy|openwrt|other)_[0-9a-f]{8})$/.test(x);
+  const s = b.settings, u = b.usage, obj = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {}, arr = x => Array.isArray(x) ? x : [], num = x => Number.isFinite(x) && x >= 0 ? x : 0, idOk = x => /^(cudy|tplink|(cudy|openwrt|other|netlink)_[0-9a-f]{8})$/.test(x);
   if (b.app !== 'my-network' || !s || !u) throw new Refused('This is not a My Network backup.');
   const routers = [];
   for (const r of arr(s.routers).slice(0, 12)) if (r && idOk(r.id) && Object.hasOwn(KINDS, String(r.kind)) && homeAddress(r.address) && !routers.some(x => x.id === r.id || x.address === r.address)) routers.push({ id: r.id, kind: r.kind, name: text40(r.name) || r.kind, address: r.address, ...(/^[a-z0-9_]{1,80}$/.test(r.prefix) && { prefix: r.prefix }), ...(idOk(r.via) && { via: r.via }) });
@@ -971,7 +1037,7 @@ function changeRouters(b) {
     if (settings.routers.some(r => r.address === address)) throw new Refused('A router with this address is already here.');
     if (settings.routers.length >= 12) throw new Refused('12 routers is the most this app can show.');
     const id = b.kind + '_' + crypto.randomBytes(4).toString('hex');
-    settings.routers.push({ id, kind: b.kind, name: name || { cudy: 'Cudy', openwrt: 'OpenWrt', other: 'My router' }[b.kind], address }); saveSettings(); if (open(id)) { connect(id); findControls(); } return { id };
+    settings.routers.push({ id, kind: b.kind, name: name || { cudy: 'Cudy', openwrt: 'OpenWrt', other: 'My router', netlink: 'Netlink' }[b.kind], address }); saveSettings(); if (open(id)) { connect(id); findControls(); } return { id };
   }
   const r = router(b.id); if (!r) throw new Refused('Unknown router.');
   if (b.action === 'edit') {
@@ -1067,6 +1133,7 @@ http.createServer(async (req, res) => {
     let id = /(?:^|;\s*)dash=([0-9a-f]{64})/.exec(req.headers.cookie || '')?.[1];
     const mine = HA ? null : sessions.get(id) || new Set(), can = k => !mine || mine.has(k) || open(k), member = !mine || mine.size > 0 || settings.routers.some(r => r.kind === 'other');
     if (req.method === 'GET' && url === '/api/status') return send(res, 200, view(mine));
+    if (req.method === 'GET' && url === '/api/code') { const id = new URL(req.url, 'http://x').searchParams.get('router'); if (router(id)?.kind !== 'netlink') throw new Refused('Unknown router.'); return send(res, 200, await hguCode(id)); }
     if (req.method === 'GET' && url === '/api/find') return send(res, 200, await findRouter());
     if (req.method === 'GET' && url === '/api/report') { if (!member) throw new Refused('Log in to a router first.'); return send(res, 200, [1, 7, 30].map(report)); }
     if (req.method === 'GET' && ['/api/backup', '/api/history'].includes(url)) {
@@ -1097,13 +1164,13 @@ http.createServer(async (req, res) => {
       return send(res, 200, {});
     }
     if (url === '/api/forget') { delete logins[k]; delete savedBad[k]; store('logins.json', logins); return send(res, 200, {}); }
-    const user = String(body.user || '').trim(), password = String(body.password ?? '');
+    const user = String(body.user || '').trim(), password = String(body.password ?? ''), code = body.code == null ? undefined : String(body.code).trim().slice(0, 12);
     let s = null;
     if (!body.saved) {
       if (!user) throw new Refused('Enter a username.');
-      s = await signIn(k, password, user);
+      s = await signIn(k, password, user, code);
       if ((body.save || HA) && canSave) await saveLogin(k, user, password);
-    } else if (!active[k]) s = await useSaved(k);    // already reading this router: just show it
+    } else if (!active[k]) s = await useSaved(k, code);    // already reading this router: just show it
     else if (!loginFor(k)) throw new Refused('No login is saved for this router.');
     const old = active[k];
     if (mine) { if (!sessions.has(id)) { id = crypto.randomBytes(32).toString('hex'); sessions.set(id, new Set()); } sessions.get(id).add(k); }

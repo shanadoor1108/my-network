@@ -179,7 +179,7 @@
   <section class="card wide" data-page="alerts"><div class="top"><div><h2>Alerts</h2><p class="muted" id="evNote"></p></div><label class="keep" style="margin:0"><input type="checkbox" id="week"> Weekly report on Monday at 9:00</label></div><ul class="nets" id="events"></ul></section>
   <section class="card" data-page="routers"><div class="top"><h2>Your routers</h2></div><ul class="nets" id="list"></ul></section>
   <section class="card" data-page="routers"><div class="top"><h2>Add a router</h2></div>
-    <p style="margin-bottom:12px"><button type="button" id="aFind">Find my router</button></p><form id="add"><div class="two"><div><label for="aKind">Type</label><select id="aKind"><option value="other">Any other router (no password)</option><option value="cudy">Cudy (original firmware)</option><option value="openwrt">OpenWrt</option></select></div><div><label for="aName">Name</label><input id="aName" maxlength="40" placeholder="Upstairs router"></div><div><label for="aAddr">Address</label><input id="aAddr" required placeholder="192.168.1.1" inputmode="decimal"></div></div><button class="main">Add router</button></form><p class="muted" style="margin-top:12px"><b>Any other router</b> shows connected devices, internet status and, if UPnP is on, the total speed. <b>Cudy</b> and <b>OpenWrt</b> also show each device’s speed, and need a login that you enter on the Dashboard. You can add up to 12 routers.</p></section>
+    <p style="margin-bottom:12px"><button type="button" id="aFind">Find my router</button></p><form id="add"><div class="two"><div><label for="aKind">Type</label><select id="aKind"><option value="other">Any other router (no password)</option><option value="cudy">Cudy (original firmware)</option><option value="openwrt">OpenWrt</option><option value="netlink">Netlink fibre router (asks for a code)</option></select></div><div><label for="aName">Name</label><input id="aName" maxlength="40" placeholder="Upstairs router"></div><div><label for="aAddr">Address</label><input id="aAddr" required placeholder="192.168.1.1" inputmode="decimal"></div></div><button class="main">Add router</button></form><p class="muted" style="margin-top:12px"><b>Any other router</b> shows connected devices, internet status and, if UPnP is on, the total speed. <b>Cudy</b> and <b>OpenWrt</b> also show each device’s speed, and need a login that you enter on the Dashboard. <b>Netlink</b> shows the fibre signal, total speed and Wi-Fi signal. You type the code its login page asks for. You can add up to 12 routers.</p></section>
   <section class="card wide" data-page="routers"><div class="top"><h2>Backup</h2></div><p class="muted" style="margin-bottom:12px">Saves your routers, device names, settings and history to a file. Passwords are never included.</p><div class="row"><button type="button" id="bSave">Save backup</button><button type="button" id="bLoad">Restore backup</button><input type="file" id="bFile" accept=".json,application/json" hidden></div></section>
 </main></div>
 <div class="note" id="note" role="status" hidden></div>
@@ -192,6 +192,7 @@
     <p class="bad msg" role="status"></p>
     <form hidden>
       <div class="two"><div><label class="ul">Username</label><input class="user" autocomplete="username" required></div><div><label class="pl">Password</label><input class="pass" type="password" autocomplete="current-password"></div></div>
+      <div class="two codeBox" hidden><div><span class="muted">Code from the router</span><div class="row"><b class="code" style="font-size:1.3rem;letter-spacing:.2em">…</b><button type="button" class="newCode">New code</button></div></div><div><label class="cl">Type the code</label><input class="typed" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="12"></div></div>
       <label class="keep"><input type="checkbox" class="save"> Save this login on this laptop (encrypted by Windows)</label>
       <p class="muted savedNote"></p>
       <div class="row" style="margin:8px 0 12px"><button class="go main">Log in</button><button type="button" class="useSaved">Use saved login</button><button type="button" class="forget">Clear saved login</button></div>
@@ -277,7 +278,7 @@ const typeOf = d => d.type || GUESS.find(g => g[1].test(d.label))?.[0] || 'unkno
 const dbm = d => { const m = /-\d+/.exec(d.signal || ''); return m ? +m[0] : null; };
 const R = id => S?.routers.find(r => r.id === id);
 // mute: a device whose router does not tell the speed of each device
-const KIND = { cudy: 'Cudy', openwrt: 'OpenWrt', other: 'Router' }, mute = d => d.down == null && d.up == null && R(d.router)?.kind === 'other', amt = (d, k) => mute(d) && !d.today[k] ? '–' : size(d.today[k]);
+const KIND = { cudy: 'Cudy', openwrt: 'OpenWrt', other: 'Router', netlink: 'Netlink' }, plain = r => ['other', 'netlink'].includes(r?.kind), mute = d => d.down == null && d.up == null && plain(R(d.router)), amt = (d, k) => mute(d) && !d.today[k] ? '–' : size(d.today[k]);
 const brief = n => { const w = n.split(' ')[0]; return w.length > 3 ? w : n; };     // "My router" stays whole
 const isOk = id => state[id]?.state === 'ok';
 const lit = w => /^(enabled|on)$/i.test(w || '');
@@ -324,14 +325,14 @@ function drawControls() {
       }
       return c;
     }
-    if (!S.ha) { list.append(cls(el('li', r.kind === 'other' ? 'Controls for this router work in the Home Assistant app, if Home Assistant has an integration for it.' : 'The Cudy’s switches work in the Home Assistant app, through its Cudy integration.'), 'muted')); return c; }
+    if (!S.ha) { list.append(cls(el('li', plain(r) ? 'Controls for this router work in the Home Assistant app, if Home Assistant has an integration for it.' : 'The Cudy’s switches work in the Home Assistant app, through its Cudy integration.'), 'muted')); return c; }
     for (const [b, st] of Object.entries(r.wifi)) if (st) { const w = { band: b, name: d.wifi?.find(x => x.band === b)?.name || b }, job = S.jobs.find(j => j.router === r.id && j.band === b); list.append(entry('wifi', b + ' Wi-Fi', job ? 'Back on at ' + seen(job.at) : '', toggle(b + ' Wi-Fi', st === 'on', x => flip(x, r, w, st !== 'on'), k(b)))); }
     // Everything else the Cudy integration offers for this router
     const items = r.items.filter(x => x.kind === 'button' ? x.state !== 'unavailable' : !['unavailable', 'unknown'].includes(x.state)), careful = x => /wisp|vpn|wi-?fi|network|smart connect|mode|channel|reset|restart|reboot/i.test(x.name), sure = (x, what) => careful(x) ? ask(what, /wisp/i.test(x.name) ? 'WISP changes how the Cudy gets its internet. You can lose the internet until you change it back.' : 'Devices can lose their connection for a moment.', 'Change') : true;
     for (const x of items.filter(x => x.kind === 'switch')) list.append(entry('control', x.name, '', toggle(x.name, x.state === 'on', async b => { if (await sure(x, `Turn ${x.state === 'on' ? 'off' : 'on'} ${x.name}?`)) go2({ action: 'entity', id: x.id, value: x.state !== 'on' }, x.name + ' is ' + (x.state === 'on' ? 'off' : 'on'))(b); }, k(x.id))));
     for (const x of items.filter(x => x.kind === 'select')) { const p = el('select'); p.setAttribute('aria-label', x.name); p.dataset.key = k(x.id); for (const v of x.options) { const o = el('option', v); o.value = v; p.append(o); } p.value = x.state; p.onchange = async () => { const v = p.value; p.blur(); if (await sure(x, `Change ${x.name} to ${v}?`)) go2({ action: 'entity', id: x.id, value: v }, x.name + ': ' + v)(p); else p.value = x.state; }; list.append(entry('control', x.name, '', p)); }
     for (const x of items.filter(x => x.kind === 'button')) { const b = btn('Run', async () => { if (await ask(x.name + '?', 'This runs once on ' + r.name + '.', 'Run')) go2({ action: 'entity', id: x.id }, 'Done')(b); }); b.dataset.key = k(x.id); list.append(entry('control', x.name, '', b)); }
-    if (r.kind === 'other') { if (!items.length && !r.reboot) list.append(cls(el('li', 'No controls yet. If Home Assistant has an integration for your router, add it there. If its controls still don’t show here, choose its device on the Routers page.'), 'muted')); }
+    if (plain(r)) { if (!items.length && !r.reboot) list.append(cls(el('li', 'No controls yet. If Home Assistant has an integration for your router, add it there. If its controls still don’t show here, choose its device on the Routers page.'), 'muted')); }
     else if (!Object.keys(r.wifi).length) list.append(cls(el('li', S.controlError || 'No switches found. Check the Cudy integration in Home Assistant, then choose its device on the Routers page.'), 'muted'));
     return c;
   }));
@@ -370,15 +371,17 @@ $('rule').onsubmit = e => { e.preventDefault(); if (!$('rWhat').value) return no
 // ---- router cards ----
 function makeCard(key) {
   const c = $('card').content.firstElementChild.cloneNode(true), q = s => c.querySelector(s); history[key] ??= [];
-  const u = ui[key] = { card: c, name: q('h2'), badge: q('.badge'), sub: q('.sub'), msg: q('.msg'), form: q('form'), user: q('.user'), input: q('.pass'), save: q('.save'), keep: q('.keep'), note: q('.savedNote'), useSaved: q('.useSaved'), forget: q('.forget'), edit: q('.edit'), live: q('.live'), facts: q('.facts'), logout: q('.logout'), more: q('.more'), boot: q('.boot'), state: q('.state'), plot: q('.plot'), dv: q('.dv'), uv: q('.uv') };
+  const u = ui[key] = { card: c, name: q('h2'), badge: q('.badge'), sub: q('.sub'), msg: q('.msg'), form: q('form'), user: q('.user'), input: q('.pass'), save: q('.save'), keep: q('.keep'), note: q('.savedNote'), useSaved: q('.useSaved'), forget: q('.forget'), edit: q('.edit'), live: q('.live'), facts: q('.facts'), logout: q('.logout'), more: q('.more'), boot: q('.boot'), state: q('.state'), plot: q('.plot'), codeBox: q('.codeBox'), code: q('.code'), typed: q('.typed'), dv: q('.dv'), uv: q('.uv') };
   u.badge.append(icon(R(key).kind === 'openwrt' ? 'extender' : 'router'));
-  u.input.id = 'pw-' + key; u.user.id = 'user-' + key; q('.pl').htmlFor = u.input.id; q('.ul').htmlFor = u.user.id; u.user.value = R(key).user;
+  u.input.id = 'pw-' + key; u.user.id = 'user-' + key; q('.pl').htmlFor = u.input.id; q('.ul').htmlFor = u.user.id; u.typed.id = 'code-' + key; q('.cl').htmlFor = u.typed.id;
+  u.getCode = async () => { u.asking = true; u.typed.value = ''; u.code.textContent = '…'; try { const r = await fetch('api/code?router=' + key), c = await r.json(); if (!r.ok) throw new Error(c.message); u.code.textContent = c.code || 'Not needed'; } catch (e) { u.code.textContent = '–'; u.problem = e.message; u.msg.textContent = e.message; } };
+  q('.newCode').onclick = () => { u.problem = ''; u.getCode(); }; u.user.value = R(key).user;
   const busy = async (button, word, work) => {
     const old = button.textContent; button.disabled = true; button.textContent = word; u.msg.textContent = '';
     try { await work(); } catch (err) { u.problem = err.message; u.msg.textContent = err.message; } finally { button.disabled = false; button.textContent = old; }
   };
   const done = async () => { sessionStorage.removeItem('out-' + key); u.problem = ''; u.editing = false; u.input.value = ''; await refresh(); };
-  u.form.onsubmit = e => { e.preventDefault(); busy(q('.go'), 'Logging in…', async () => { await post('login', { router: key, user: u.user.value, password: u.input.value, save: u.save.checked }); await done(); }); };
+  u.form.onsubmit = e => { e.preventDefault(); busy(q('.go'), 'Logging in…', async () => { const code = R(key).kind === 'netlink' ? { code: u.typed.value } : {}; try { await post('login', code.code != null && !u.input.value && state[key].saved ? { router: key, saved: true, ...code } : { router: key, user: u.user.value, password: u.input.value, save: u.save.checked, ...code }); } catch (err) { if (code.code != null) u.getCode(); throw err; } await done(); }); };
   u.useSaved.onclick = () => busy(u.useSaved, 'Logging in…', async () => { await post('login', { router: key, saved: true }); await done(); });
   u.forget.onclick = () => busy(u.forget, 'Clearing…', async () => { await post('forget', { router: key }); u.save.checked = false; u.problem = ''; await refresh(); });
   u.edit.onclick = () => { u.editing = !u.editing; show(key); if (u.editing) u.input.focus(); };
@@ -397,8 +400,8 @@ function makeCard(key) {
 function show(key) {
   const u = ui[key], d = state[key], r = R(key), on = d.state === 'ok', login = d.state === 'login', s = d.saved;
   u.name.textContent = r.name; u.plot.setAttribute('aria-label', `${r.name} speed over the last 10 minutes. The readings are listed under Details.`);
-  const free = r.kind === 'other'; u.form.hidden = free || (!(login && !(S.ha && s && !s.bad)) && !u.editing); u.logout.hidden = free || login || S.ha; u.edit.hidden = free || (login && !u.form.hidden && !u.editing); u.edit.setAttribute('aria-expanded', !!u.editing);
-  u.keep.hidden = !S.canSave || S.ha; u.forget.hidden = !s || s.fixed; u.useSaved.hidden = !s || !login; u.boot.hidden = !on || !r.reboot;
+  const free = r.kind === 'other', net = r.kind === 'netlink'; u.form.hidden = free || (!(login && (net || !(S.ha && s && !s.bad))) && !u.editing); u.codeBox.hidden = !net; if (net && !u.form.hidden && !u.asking) u.getCode(); if (u.form.hidden) u.asking = false; u.logout.hidden = free || login || S.ha; u.edit.hidden = free || (login && !u.form.hidden && !u.editing); u.edit.setAttribute('aria-expanded', !!u.editing);
+  u.keep.hidden = !S.canSave || S.ha; u.forget.hidden = !s || s.fixed; u.useSaved.hidden = !s || !login || net; u.input.placeholder = net && s ? 'Saved' : ''; u.boot.hidden = !on || !r.reboot;
   u.note.textContent = [S.ha ? 'The login is kept in this app’s private data in Home Assistant.' : '', s?.fixed ? 'Now using the login from the Configuration tab.' : s ? `A login is saved for "${s.user}". To update it, enter the new one${S.ha ? '' : ' and keep Save ticked'}.` : ''].filter(Boolean).join(' ');
   if (s && !u.known) { u.user.value = s.user; u.save.checked = true; } u.known = !!s; u.live.hidden = u.more.hidden = !on;
   u.state.replaceChildren(...(on ? [leds(d.down, d.up)] : []), on ? light('good', 'Online') : login ? light('warn', free ? 'Connecting' : 'Not logged in') : light('bad', 'Not reachable'));
@@ -406,7 +409,7 @@ function show(key) {
   u.sub.textContent = [S.routers.some(x => x.parent === key) ? 'Internet side' : r.parent ? 'Behind ' + R(r.parent).name : '', d.firmware].filter(Boolean).join(' · ');
   if (!on) return;
   const dash = v => v == null || v === '' ? '–' : v, pct = v => v == null ? '–' : v + '%', about = r.kind === 'cudy' ? 'About ' : '';
-  const facts = free ? [['Internet', dash(d.internet)], ['Address', dash(d.ip)], ['Connected for', d.uptime == null ? '–' : duration(d.uptime)], ['Devices', d.near ? d.devices.length : '–']] : r.kind === 'cudy' ? [['Internet', d.internet], ['Address', dash(d.ip)], ['Running for', dash(d.uptime)], ['Devices', d.devices.length]] : [['Running for', dash(d.uptime == null ? null : duration(d.uptime))], ['Wi-Fi devices', d.devices.length], ['Memory used', pct(d.memory)], ['Storage used', pct(d.disk)]];
+  const facts = net ? [['Internet', dash(d.internet)], ['Fibre signal', dash(d.fibre)], ['Address', dash(d.ip)], ['Devices', d.devices.length]] : free ? [['Internet', dash(d.internet)], ['Address', dash(d.ip)], ['Connected for', d.uptime == null ? '–' : duration(d.uptime)], ['Devices', d.near ? d.devices.length : '–']] : r.kind === 'cudy' ? [['Internet', d.internet], ['Address', dash(d.ip)], ['Running for', dash(d.uptime)], ['Devices', d.devices.length]] : [['Running for', dash(d.uptime == null ? null : duration(d.uptime))], ['Wi-Fi devices', d.devices.length], ['Memory used', pct(d.memory)], ['Storage used', pct(d.disk)]];
   const none = free && !d.counted && !d.today.down; facts.push(['Downloaded today', none ? '–' : about + size(d.today.down)], ['Uploaded today', none ? '–' : about + size(d.today.up)]);
   u.facts.replaceChildren(...facts.map(([k, v]) => el('div', '', el('dt', k), el('dd', v))));
 }
@@ -645,7 +648,7 @@ function drawWifi() {
     return el('li', '', icon('wifi'), el('div', '', el('b', w.name), el('br'), cls(el('span', [r.name, w.band, 'channel ' + w.channel].filter(Boolean).join(' · ')), 'muted')),
       w.uplink ? cls(el('span', 'Brings in your internet, so it is locked'), 'muted') : null, job ? cls(el('span', 'Back on at ' + seen(job.at)), 'muted') : null, on ? light('good', 'On') : light('warn', /^(disabled|off)$/i.test(w.status) ? 'Off' : w.status), b);
   }));
-  if (!nets.length) $('wifi').append(cls(el('li', any ? S.routers.every(r => r.kind === 'other') ? 'This type of router does not share its Wi-Fi list' : 'No network on this band' : 'Log in to a router to see its Wi-Fi'), 'muted'));
+  if (!nets.length) $('wifi').append(cls(el('li', any ? S.routers.every(plain) ? 'This type of router does not share its Wi-Fi list' : 'No network on this band' : 'Log in to a router to see its Wi-Fi'), 'muted'));
   const weak = live.filter(d => dbm(d) != null && dbm(d) < -70).sort((a, b) => dbm(a) - dbm(b));
   if (!pressed($('weak'))) redraw($('weak'), weak.length ? weak.map(d => { const b = btn(d.label, () => openDevice(d.mac), 'link'); b.dataset.key = 'w' + d.mac; return el('li', '', icon(typeOf(d)), el('div', '', b, el('br'), cls(el('span', d.link + ' · ' + R(d.router).name), 'muted')), signal(d)); }) : [cls(el('li', any ? live.some(d => dbm(d) != null) || !live.length ? 'None. All signals are good enough.' : 'Your router does not share the signal of its devices' : 'Log in to a router first'), 'muted')]);
 }
@@ -721,7 +724,7 @@ function drawRouters() {
   const key = JSON.stringify([S.routers.map(r => [r.id, r.name, r.address, r.prefix, r.via, r.parent, state[r.id].state]), S.boxes, S.choices]); if (key === listKey) return; listKey = key;    // keeps what you are typing
   $('list').replaceChildren(...S.routers.map(r => {
     const name = el('input'); name.value = r.name; name.maxLength = 40; name.setAttribute('aria-label', 'Name');
-    let pick = null; if (S.ha && r.kind !== 'openwrt') { const any = r.kind === 'other', from = any ? S.choices : S.boxes; pick = el('select'); pick.setAttribute('aria-label', 'Its device in Home Assistant'); for (const [v, n] of [['', any ? 'Find its controls by itself' : from.length ? 'Find its switches by itself' : 'No Cudy switches found'], ...from.map(b => [b.id, (any ? 'Controls: ' : 'Switches: ') + b.name])]) { const o = el('option', n); o.value = v; pick.append(o); } pick.value = r.prefix; }
+    let pick = null; if (S.ha && r.kind !== 'openwrt') { const any = plain(r), from = any ? S.choices : S.boxes; pick = el('select'); pick.setAttribute('aria-label', 'Its device in Home Assistant'); for (const [v, n] of [['', any ? 'Find its controls by itself' : from.length ? 'Find its switches by itself' : 'No Cudy switches found'], ...from.map(b => [b.id, (any ? 'Controls: ' : 'Switches: ') + b.name])]) { const o = el('option', n); o.value = v; pick.append(o); } pick.value = r.prefix; }
     const via = el('select'); via.setAttribute('aria-label', 'Gets its internet from'); for (const [v, n] of [['auto', 'Internet from: ' + (r.via === 'auto' && r.parent ? R(r.parent).name + ' (found)' : 'find by itself')], ['none', 'Straight to the internet'], ...S.routers.filter(x => x !== r).map(x => [x.id, 'Behind ' + x.name])]) { const o = el('option', n); o.value = v; via.append(o); } via.value = r.via;
     const save = btn('Save', () => { listKey = ''; act(save, { action: 'edit', id: r.id, name: name.value, via: via.value, ...(pick && { prefix: pick.value }) }, 'routers', 'Saved'); });
     const gone = btn('Remove', async () => { if (await ask(`Remove ${r.name}?`, 'It disappears from this app and its saved login is deleted. Nothing changes on the router.', 'Remove')) act(gone, { action: 'remove', id: r.id }, 'routers', 'Removed'); }, 'risk');
@@ -740,7 +743,7 @@ function drawPorts() {
     if (r.kind === 'cudy') {
       const n = d?.devices.filter(x => kindOf(x) === 'wired').length; list.push(['wired', short + ' LAN', n > 0, d ? n + (n === 1 ? ' device' : ' devices') : '–']);
       for (const b of ['2.4 GHz', '5 GHz']) { const w = d?.wifi.find(x => x.band === b); list.push(['wifi', `${short} ${b}`, lit(w?.status), w ? lit(w.status) ? 'Channel ' + w.channel : 'Off' : '–']); }
-    } else if (r.kind === 'other') list.push(['devices', short + ' devices', !!d?.devices.length, d?.near ? String(d.devices.length) : '–']);
+    } else if (plain(r)) list.push(['devices', short + ' devices', !!d?.devices.length, d?.near ? String(d.devices.length) : '–']);
     else { const p = get('Port:', 'Link'); list.push(['wired', short + ' LAN', p === 'Connected', p || '–'], ['wifi', short + ' Wi-Fi', !!d?.wifi.some(w => lit(w.status)), d ? d.wifi.some(w => w.uplink && lit(w.status)) ? 'Internet link' : d.devices.length + ' devices' : '–']); }
     list.push([r.kind === 'openwrt' ? 'extender' : 'router', short, !!d, d ? 'Online' : '–']);
   }
@@ -755,7 +758,7 @@ function gauge(name, v) {
 }
 function drawHealth() {
   const big = (name, v) => el('div', '', cls(el('span', name), 'muted'), cls(el('div', v), 'big')), out = [];
-  for (const r of S.routers) { const d = isOk(r.id) ? state[r.id] : null, short = brief(r.name); if (r.kind === 'openwrt') out.push(gauge(short + ' memory', d?.memory), gauge(short + ' storage', d?.disk)); if (r.kind !== 'other' || d?.uptime != null) out.push(big(short + (r.kind === 'other' ? ' connected for' : ' running for'), d?.uptime == null || d.uptime === '' ? '–' : duration(d.uptime))); }
+  for (const r of S.routers) { const d = isOk(r.id) ? state[r.id] : null, short = brief(r.name); if (r.kind === 'openwrt') out.push(gauge(short + ' memory', d?.memory), gauge(short + ' storage', d?.disk)); if (r.kind === 'netlink') out.push(big(brief(r.name) + ' fibre signal', d?.fibre || '–')); else if (r.kind !== 'other' || d?.uptime != null) out.push(big(short + (r.kind === 'other' ? ' connected for' : ' running for'), d?.uptime == null || d.uptime === '' ? '–' : duration(d.uptime))); }
   $('health').replaceChildren(...out);
 }
 
