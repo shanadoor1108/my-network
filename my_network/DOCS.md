@@ -1,5 +1,7 @@
 # My Network
 
+[Full guide with pictures](https://github.com/shanadoor1108/my-network)
+
 ## First steps
 
 1. Open **My Network** in the side menu and choose **Add router**.
