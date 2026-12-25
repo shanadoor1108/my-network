@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.2
+
+- **Log in to TP-Link Archer, Mercusys, ASUS and FRITZ!Box** with the router's own username and password. You get Wi-Fi names, devices on cable and on Wi-Fi, router health, restart and Wi-Fi on and off
+- **Edit dashboard:** choose what the dashboard shows and in which order. The device list is off at first and stays on its own page
+- **Connections and router health** are now together in one card
+- **Wi-Fi names** with the Wi-Fi symbol for each router
+- **Netlink:** devices on a cable now show as **Wired**
+
+The TP-Link, Mercusys, ASUS and FRITZ!Box logins are new. They were tested with simulated routers only, so some models may not work yet. If yours doesn't, use the type **Any brand, without a password** and [tell us the model](https://github.com/shanadoor1108/my-network/issues).
+
 ## 0.9.1
 
 - **Three lights on everything that is connected:** green for connected, blue for download and orange for upload

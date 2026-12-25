@@ -1,16 +1,26 @@
 # My Network for Home Assistant
 
-See your home network in one panel, with **any router**. You can see which devices are connected, whether the internet works, and how much data you use. You can block a device, check your security and control the router. Cudy and OpenWrt also show the speed of each device, and Netlink fibre routers show their fibre signal.
+See your home network in one panel, with **any router**. You can see which devices are connected, whether the internet works, and how much data you use. You can block a device, check your security and control the router. With the router's own login you see and control more. Cudy and OpenWrt also show the speed of each device, and Netlink fibre routers show their fibre signal.
 
 [![Add to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fshanadoor1108%2Fmy-network)
 
-![Dashboard with the network center, router health and live speed graphs](images/dashboard.png)
+![Dashboard with the network center, connections, router health and live speed](images/dashboard.png)
 
 *All pictures on this page show example devices and example numbers.*
 
 **On this page:** [What is new](#what-is-new) · [What you can use it for](#what-you-can-use-it-for) · [Which routers work](#which-routers-work) · [What you need](#what-you-need) · [Install](#install) · [First setup](#first-setup) · [The pages](#the-pages) · [Common jobs](#common-jobs-step-by-step) · [Phone alerts](#phone-alerts) · [Sensors](#sensors-for-home-assistant) · [Updates](#updates) · [Privacy](#privacy-and-safety) · [Problems and answers](#problems-and-answers)
 
 ## What is new
+
+**Version 0.9.2**
+
+![Connections and router health of three routers in one card](images/connections.png)
+
+- **[Log in to TP-Link Archer, Mercusys, ASUS and FRITZ!Box](#tp-link-asus-and-fritzbox-log-in)** with the router's own username and password.
+- **[Edit dashboard](#dashboard):** choose what it shows and in which order. The device list is off at first.
+- **Connections and router health** together in one card.
+- **Wi-Fi names** with the Wi-Fi symbol for each router.
+- **Netlink:** devices on a cable now show as **Wired**.
 
 **Version 0.9.1**
 
@@ -46,22 +56,23 @@ See your home network in one panel, with **any router**. You can see which devic
 
 ## Which routers work
 
-| | Any other brand | Cudy | OpenWrt | Netlink fibre |
-|---|---|---|---|---|
-| Connected devices and new-device alerts | Yes | Yes | Yes | Yes |
-| Internet status, outages and speed test | Yes | Yes | Yes | Yes |
-| Total speed and data | If UPnP is on | Yes | Yes | Yes |
-| Fibre signal | No | No | No | Yes |
-| Real sockets with their lights | No | Which devices are on cable | Yes | Yes, and the fibre |
-| Speed and data of each device | No | Yes | Wi-Fi devices | No |
-| Blinking lights for each device | Green only | Yes | Wi-Fi devices | Wi-Fi devices |
-| Wi-Fi networks and signal | No | Yes | Yes | Yes |
-| Restart, switches and automations | With a Home Assistant integration | With the Cudy Router integration | Yes | Yes |
-| Block a device | With some integrations | With the Cudy Router integration | If it is your main router | Yes |
-| Security check | UPnP only | No | Port forwards and open Wi-Fi | Yes |
-| Router password needed | No | Yes | Yes | Yes, and a code |
+| | Any brand, no password | TP-Link, ASUS, FRITZ!Box | Cudy | OpenWrt | Netlink fibre |
+|---|---|---|---|---|---|
+| Connected devices and new-device alerts | Yes | Yes | Yes | Yes | Yes |
+| Internet status, outages and speed test | Yes | Yes | Yes | Yes | Yes |
+| Total speed and data | If UPnP is on | ASUS: yes. Others: if UPnP is on | Yes | Yes | Yes |
+| Fibre signal | No | No | No | No | Yes |
+| Real sockets with their lights | No | TP-Link, if the model tells it | Which devices are on cable | Yes | Yes, and the fibre |
+| Which devices are on cable | No | Yes | Yes | No | Yes |
+| Speed and data of each device | No | No | Yes | Wi-Fi devices | No |
+| Blinking lights for each device | Green only | TP-Link: Wi-Fi devices. Others: green only | Yes | Wi-Fi devices | Wi-Fi devices |
+| Wi-Fi names and channels | No | Yes | Yes | Yes | Yes |
+| Restart, switches and automations | With a Home Assistant integration | Restart and Wi-Fi | With the Cudy Router integration | Yes | Yes |
+| Block a device | With some integrations | TP-Link and FRITZ!Box | With the Cudy Router integration | If it is your main router | Yes |
+| Security check | UPnP only | UPnP only | No | Port forwards and open Wi-Fi | Yes |
+| Router password needed | No | Yes | Yes | Yes | Yes, and a code |
 
-**Any other brand** means routers like TP-Link, ASUS, Netgear, D-Link, Huawei, ZTE, Tenda, FRITZ!Box, or the box from your internet provider. Every brand locks its details differently, so the app shows what the router shares with every device at home.
+**Any brand, without a password** works with routers like Netgear, D-Link, Huawei, ZTE, Tenda, or the box from your internet provider. Every brand locks its details differently, so without a login the app shows only what the router shares with every device at home. A TP-Link, ASUS or FRITZ!Box whose login does not work can use this type too.
 
 ![Dashboard with a router of another brand](images/any-router.png)
 
@@ -73,13 +84,14 @@ See your home network in one panel, with **any router**. You can see which devic
 | **A router** | Any brand. Nothing to flash or install on it |
 | **For Cudy** | The original firmware. Tested with a WR3000 V1.0 |
 | **For OpenWrt** | The LuCI web page. Tested with OpenWrt 24.10 on a TP-Link RE650 v2 |
+| **For TP-Link, ASUS, FRITZ!Box** | A router whose own page opens at home with a password. TP-Link: Archer or Mercusys. New, not tried on every model |
 | **For Netlink** | A fibre router that asks for a code at login. Made for the XPON+2GE+1POTS+2WIFI model |
 
-You can use one router or up to 12, in any mix. For the **Netlink** and **Any other brand** types, Home Assistant must be on the same network as that router.
+You can use one router or up to 12, in any mix. Except for Cudy and OpenWrt, Home Assistant must be on the same network as that router.
 
 To **control** a Cudy router, you also need the **Cudy Router** integration from HACS, version 1.3.51 or newer. Monitoring works without it.
 
-> This is an early version. Live monitoring was tested with the two routers above. The **Any other brand** type was tested on a real Cudy WR3000 without its password, and with a simulated router. The **Netlink** type was tested with saved pages of a real router, and its login with a simulated one. The buttons, Wi-Fi switches, blocking, automations, phone alerts and MQTT devices were tested with simulated routers and a simulated Home Assistant. Other brands have not been tried yet, so [tell us](https://github.com/shanadoor1108/my-network/issues) how yours works.
+> This is an early version. Live monitoring was tested with the two routers above. The type without a password was tested on a real Cudy WR3000, and with a simulated router. The **TP-Link, ASUS and FRITZ!Box** logins were tested with simulated routers only, not with real ones. The **Netlink** type was tested with saved pages of a real router, and its login with a simulated one. The buttons, Wi-Fi switches, blocking, automations, phone alerts and MQTT devices were tested with simulated routers and a simulated Home Assistant. Please [tell us](https://github.com/shanadoor1108/my-network/issues) how yours works.
 
 ## Install
 
@@ -94,9 +106,23 @@ If the button does not work, go to **Settings > Apps > Install app**, open the m
 
 1. Open **My Network** in the side menu and go to **Routers**.
 2. Choose **Find my router**. It fills in the type, name and address. You can also enter them by hand, for example `192.168.1.1`.
-3. Choose **Add router**. **Any other brand** is now ready, and its devices appear within a minute.
-4. For Cudy or OpenWrt, go to **Dashboard** and enter the username and password you use on the router's own web page.
+3. Choose **Add router**. **Any brand, without a password** is now ready, and its devices appear within a minute.
+4. For the types with a login, go to **Dashboard** and enter the username and password you use on the router's own web page.
 5. Repeat this for each router.
+
+### TP-Link, ASUS and FRITZ!Box: log in
+
+Choose the type of your router when you add it. If you added it earlier without a password and the app recognizes it, choose **Log in to it** on its card. Then enter the username and password of the router's own page on the **Dashboard**.
+
+The app first checks that the router really is this brand, and only then sends the password.
+
+| Brand | Good to know |
+|---|---|
+| **TP-Link Archer, Mercusys** | It allows only one person at a time. When you open the router's own page, the app logs out and tries again after 5 minutes. Models that work only with the TP-Link app, or only with an address that starts with https, are not supported |
+| **ASUS** | If its page asks for a code, log in there once first. To block devices, add the AsusRouter integration from HACS |
+| **FRITZ!Box** | Allow access for apps in the FRITZ!Box under **Home Network > Network > Network Settings**. Use a FRITZ!Box user that may change settings |
+
+![Routers page with a TP-Link, an ASUS and a FRITZ!Box](images/routers.png)
 
 ### Netlink: type the code
 
@@ -127,8 +153,6 @@ You also get an alert when the signal stays below -26 dBm.
 
 The app tries to find out by itself which router is behind which. If it gets this wrong, change **Internet from** on the **Routers** page.
 
-![Routers page with a router and the form to add another](images/routers.png)
-
 ## The pages
 
 ### Menu and full screen
@@ -137,7 +161,7 @@ The menu on the left shows only its pictures. Point at it to open it, or choose 
 
 | Page | What it is for |
 |---|---|
-| **Dashboard** | Everything important on one page |
+| **Dashboard** | Everything important on one page. You choose what it shows |
 | **Network center** | Each router with its sockets and devices, and their blinking lights |
 | **Data flow** | How data moves from the internet to each device |
 | **Devices** | List of all devices, their settings and groups |
@@ -152,6 +176,14 @@ The menu on the left shows only its pictures. Point at it to open it, or choose 
 
 ![The open menu with all pages](images/menu.png)
 
+### Dashboard
+
+Choose **Edit dashboard** at the top to turn each part on or off, and use the arrows to change the order. **Back to standard** undoes it. The choice is kept in this browser, so a wall tablet and your phone can look different. A part you turn off is still on its own page in the menu.
+
+![Edit dashboard with a switch and arrows for each part](images/edit-dashboard.png)
+
+**Connections and router health** has one box per router: its Wi-Fi names, how many devices are on Wi-Fi and on cable, and its memory, processor or fibre signal, as far as the router tells them.
+
 ### Hide details
 
 Choose **Hide details** at the top of any page before you share a screenshot. It covers IP and MAC addresses, Wi-Fi names, the text of alerts, and router and device names. Group names stay visible.
@@ -162,7 +194,7 @@ Choose **Hide details** at the top of any page before you share a screenshot. It
 
 At the top of each router are its real sockets with their lights: which one has a cable, how fast it is and how much data goes through. On a Netlink, the **red light** is the fibre. It blinks while the fibre is connected and goes dark when the signal is lost.
 
-A Cudy tells which devices are on cable, but not which socket they use. If the number of sockets is wrong, change it on the **Routers** page. Routers of other brands don't share their sockets.
+A Cudy tells which devices are on cable, but not which socket they use. If the number of sockets is wrong, change it on the **Routers** page. A TP-Link shows its sockets if the model tells them. Other brands don't share them.
 
 Below the sockets, each box is one device and always keeps its place.
 
@@ -178,6 +210,7 @@ Below the sockets, each box is one device and always keeps its place.
 The lights show real traffic. If only the green light is on, the device is connected but quiet, or the router doesn't tell what it is doing:
 
 - **Netlink** counts the traffic of Wi-Fi devices, but not of single devices on a cable. It tells how busy a device is, not its speed.
+- **TP-Link** also counts only the traffic of Wi-Fi devices, and the app shows it as lights, not as a speed.
 - **Other brands** don't share the traffic of single devices.
 
 Choose **Enlarge** to show only the network center on the whole screen.
@@ -227,8 +260,10 @@ Open a device and choose **Block internet**, or use the **Security** page. It ha
 | **Netlink** | The router's own block list turned on once, see below |
 | **OpenWrt** | Nothing, if it is the router that connects you to the internet. The app adds one firewall rule for each blocked device and removes it when you unblock |
 | **Cudy** | The Cudy Router integration in Home Assistant, with client controls turned on in its options |
-| **TP-Link, Mercusys** | The TP-Link Router integration from HACS, Access Control in blacklist mode on the router, and the **Blocked** switch of the device enabled |
-| **FRITZ!Box, Netgear** | Their Home Assistant integration, with the internet switch of the device enabled |
+| **TP-Link, Mercusys** with login | Access Control turned on in blacklist mode on the router's own page |
+| **FRITZ!Box** with login | A FRITZ!Box user that may change settings |
+| **TP-Link, Mercusys** without login | The TP-Link Router integration from HACS, Access Control in blacklist mode on the router, and the **Blocked** switch of the device enabled |
+| **FRITZ!Box** without login, **Netgear** | Their Home Assistant integration, with the internet switch of the device enabled |
 
 The app never turns on the Netlink's block list by itself. Turn it on once:
 
@@ -252,7 +287,7 @@ This is a quick look, not a full security test. The app tells you what to change
 
 ### Wi-Fi
 
-All Wi-Fi networks with their band and channel, and a list of devices with a weak signal. You can turn the Wi-Fi of a Cudy or Netlink off for 30 minutes to 8 hours, and it comes back by itself. On a Netlink this works only while the login to the router is still open.
+All Wi-Fi networks with their band and channel, and a list of devices with a weak signal. You can turn the Wi-Fi of a Cudy, Netlink, TP-Link, ASUS or FRITZ!Box off for 30 minutes to 8 hours, and it comes back by itself. On a Netlink this works only while the login to the router is still open.
 
 ![Wi-Fi networks with their switches, and devices with a weak signal](images/wifi.png)
 
@@ -263,9 +298,10 @@ All Wi-Fi networks with their band and channel, and a list of devices with a wea
 | **Cudy** | Restart it, switch each Wi-Fi band, and use the other switches, choices and buttons the Cudy Router integration offers for your model |
 | **OpenWrt** | Restart it, switch each Wi-Fi band, and restart only the Wi-Fi |
 | **Netlink** | Restart it, switch each Wi-Fi band, and block devices. After a restart, type its code again |
-| **Any other brand** | Use the restart button and switches of its Home Assistant integration, if there is one |
+| **TP-Link, ASUS, FRITZ!Box** with login | Restart it and switch each Wi-Fi band. Block devices on TP-Link and FRITZ!Box |
+| **Any brand, without a password** | Use the restart button and switches of its Home Assistant integration, if there is one |
 
-For other brands, add the integration in Home Assistant. Its controls then show up by themselves:
+Without a login, add the integration in Home Assistant. Its controls then show up by themselves:
 
 | Brand | Integration in Home Assistant |
 |---|---|
@@ -279,7 +315,7 @@ For other brands, add the integration in Home Assistant. Its controls then show 
 | MikroTik | Mikrotik Router, from HACS |
 | Xiaomi | Xiaomi MiWiFi, from HACS |
 
-A router without an integration can be watched, but not controlled.
+A router with neither a login here nor an integration can be watched, but not controlled.
 
 If an OpenWrt router receives your internet over Wi-Fi, that band is locked so you can't cut yourself off by accident. If an OpenWrt Wi-Fi change doesn't work, the router goes back to the old setting.
 
@@ -424,7 +460,7 @@ Before you **remove** the app, choose **Save backup** on the **Routers** page. R
 - The app contacts the internet only to check the connection (1.1.1.1 and 8.8.8.8) and to run speed tests and find your public IP (Cloudflare).
 - The app accepts only routers on your home network.
 - Netlink remembers a login by address, not by browser. While My Network is logged in, other programs on the same Home Assistant could also open the router's pages.
-- For the **Netlink** and **Any other brand** types, the app sends a tiny packet to each address on your home network about every 45 seconds, to see who is there.
+- Except for Cudy and OpenWrt, the app sends a tiny packet to each address on your home network about every 45 seconds, to see who is there.
 - The app runs on the host network, which it needs to see your devices. Its page still opens only through Home Assistant.
 - The file from **Save backup** does not contain passwords.
 
@@ -436,8 +472,11 @@ Before you **remove** the app, choose **Save backup** on the **Routers** page. R
 | Router is not reachable | Check that its address opens in a browser at home |
 | Netlink asks for its code again | The router ended the login. Type the new code on the **Dashboard** |
 | Netlink does not accept the code | Choose **New code** and type it exactly, with capital and small letters. Also check the username and password |
+| TP-Link, ASUS or FRITZ!Box login does not work | Close the router's own page and app, then try again. If your model does not work, remove the router and add it as **Any brand, without a password** |
+| **Wired** shows 0 | The router may not tell which devices are on cable. OpenWrt and routers without a login don't. The socket lights still show a cable, if the router shares its sockets |
+| A Netlink device shows **Home network** | It was on Wi-Fi a moment ago. If it is on a cable, it changes to **Wired** within about 10 minutes |
 | No total speed | Turn on UPnP in the router's settings. UPnP also lets devices at home open ports, so leave it off if you don't want that |
-| No devices on **Any other brand** | Home Assistant must be on the same network as the router |
+| No devices on **Any brand, without a password** | Home Assistant must be on the same network as the router |
 | Several devices show as one | Some Wi-Fi extenders hide the devices behind them |
 | No Cudy controls | Install the Cudy Router integration, version 1.3.51 or newer. If you have more than one Cudy, choose the right one on the **Routers** page |
 | No **Block internet** button | Open the device. The reason and what to do are shown there |

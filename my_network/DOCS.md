@@ -7,16 +7,29 @@
 1. Open **My Network** in the side menu and choose **Add router**.
 2. Choose **Find my router**. It fills in the type, name and address. You can also enter them by hand.
 3. Choose **Add router**.
-4. For a Cudy or OpenWrt router, enter its username and password on the **Dashboard**. For a Netlink router, also type the code shown there. Other routers need no password.
+4. For the types with a login, enter the router's own username and password on the **Dashboard**. For a Netlink router, also type the code shown there.
 
 ## Types of router
 
-- **Any other brand:** connected devices, new-device alerts and internet status. If UPnP is on in the router, also total speed and data. Data per device is not available.
+- **Any brand, without a password:** connected devices, new-device alerts and internet status. If UPnP is on in the router, also total speed and data. Data per device is not available.
+- **TP-Link Archer or Mercusys, ASUS, FRITZ!Box** with login: Wi-Fi names, devices on cable and on Wi-Fi, router health, Wi-Fi on and off, and restart. TP-Link and FRITZ!Box can also block devices. New: tested with simulated routers only.
 - **Cudy** on its original firmware (tested on a WR3000 V1.0): everything, including data per device.
 - **OpenWrt** with the LuCI web page (tested with 24.10): everything, including data per device.
 - **Netlink fibre router** (made for the XPON+2GE+1POTS+2WIFI model): fibre signal, total speed and data, each LAN port, devices with their Wi-Fi signal, Wi-Fi on and off, restart, and blocking devices. Data per device is not available.
 
-For Netlink and other routers, the app must be on the same network as the router (the first three numbers of the address must match).
+Except for Cudy and OpenWrt, the app must be on the same network as the router (the first three numbers of the address must match).
+
+## TP-Link, ASUS and FRITZ!Box login
+
+- **TP-Link** allows only one person at a time. When you open the router's own page, the app logs out and tries again after 5 minutes. Models that work only with the TP-Link app or only with https are not supported.
+- **ASUS:** if its page asks for a code, log in there once first.
+- **FRITZ!Box:** allow access for apps under **Home Network > Network > Network Settings**, and use a user that may change settings.
+
+If your model does not work, remove the router and add it as **Any brand, without a password**.
+
+## Edit the dashboard
+
+Choose **Edit dashboard** at the top of the Dashboard to choose what it shows and in which order. The choice is kept in this browser.
 
 ## The Netlink code
 
@@ -49,8 +62,10 @@ Open a device and choose **Block internet**, or use the **Security** page. It ha
 | **Netlink** | The router's own block list turned on once, see below |
 | **OpenWrt** | Nothing, if it is the router that connects you to the internet. The app adds one firewall rule for each blocked device and removes it when you unblock |
 | **Cudy** | The Cudy Router integration in Home Assistant, with client controls turned on in its options |
-| **TP-Link, Mercusys** | The TP-Link Router integration from HACS, Access Control in blacklist mode on the router, and the **Blocked** switch of the device enabled |
-| **FRITZ!Box, Netgear** | Their Home Assistant integration, with the internet switch of the device enabled |
+| **TP-Link, Mercusys** with login | Access Control turned on in blacklist mode on the router's own page |
+| **FRITZ!Box** with login | A FRITZ!Box user that may change settings |
+| **TP-Link, Mercusys** without login | The TP-Link Router integration from HACS, Access Control in blacklist mode on the router, and the **Blocked** switch of the device enabled |
+| **FRITZ!Box** without login, **Netgear** | Their Home Assistant integration, with the internet switch of the device enabled |
 
 The app never turns on the Netlink's block list by itself. Turn it on once:
 
@@ -91,7 +106,7 @@ If Home Assistant has an integration for your router, its restart button and swi
 
 ## Restart when the internet is down
 
-On the **Automation** page, choose the router that is connected to the internet, and after how many minutes it restarts. It is off at first. It restarts at most twice a day and once an hour. The router needs a restart control: OpenWrt and Netlink have one, and other routers get it from their Home Assistant integration.
+On the **Automation** page, choose the router that is connected to the internet, and after how many minutes it restarts. It is off at first. It restarts at most twice a day and once an hour. The router needs a restart control: OpenWrt and Netlink have one, and so do TP-Link, ASUS and FRITZ!Box with login. Other routers get it from their Home Assistant integration.
 
 ## Monthly data
 
