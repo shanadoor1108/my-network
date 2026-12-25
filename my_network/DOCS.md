@@ -20,7 +20,25 @@ For Netlink and other routers, the app must be on the same network as the router
 
 ## The Netlink code
 
-The router asks for a code at each login. Save the username and password once, and after that type only the code. The app stays logged in until the router ends the login, for example after a restart. You then get an alert. Set up phone alerts below to get it on your phone.
+The router asks for a code at each login. Enter the username and password once. After that they are filled in, and you type only the code. The app stays logged in until the router ends the login, for example after a restart. You then get an alert. Set up phone alerts below to get it on your phone.
+
+## Routers as devices in Home Assistant
+
+The sensors of My Network work without any setup. If you also want each router as its own device:
+
+1. Install the **Mosquitto broker** app and add the **MQTT** integration in Home Assistant.
+2. In My Network, open **Routers** and turn on **Show routers as devices**.
+3. In Home Assistant, go to **Settings > Devices & services > MQTT**. Each router is listed there with its speed, devices and, for Netlink, its fibre values.
+
+Turning it off, or removing a router, also removes the device.
+
+## Dashboard card
+
+On the **Routers** page, choose **Show card**, then **Copy**. In Home Assistant, open your dashboard and choose **Edit**, **Add card**, then **Manual**, and paste the text.
+
+## Fibre signal
+
+For Netlink, the **Dashboard** shows the fibre signal and a graph of the last 7 days. Closer to 0 is stronger. Below -25 dBm is weak, and below -27 dBm the internet can become slow or stop. You get an alert when it gets weak.
 
 ## Controls for other routers
 
@@ -41,6 +59,10 @@ Reading a Cudy works by itself. Its switches (Wi-Fi, LED, restart and more) come
 ## Phone alerts
 
 On the **Configuration** tab, enter your phone's notify name in `notify_service`, for example `mobile_app_my_phone`. Then restart the app.
+
+## Daily summary
+
+On the **Alerts** page, turn on **Daily summary at**, choose a time and choose **Save**. It tells the data used, the top devices, new devices and internet outages.
 
 ## Settings on the Configuration tab
 

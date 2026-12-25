@@ -1,12 +1,14 @@
 # Changelog
 
-## 0.7.0
+## 0.8.0
 
-- **Public IP** on the Speed test page, with the country and the test server
-- **Hide details** button: covers addresses, Wi-Fi names, and router and device names, so you can share a screenshot
-- **Data this month** on the Statistics page, with a limit and alerts at 80% and 100%
-- **Restart when the internet is down** on the Automation page. Off until you turn it on, and at most twice a day
-- Alert when the fibre signal of a Netlink router gets weak, and a gauge for it on the Dashboard
-- Home Assistant sensors for each router: online, devices, memory and fibre signal
-- More details for each device: its router, signal and time connected
-- A single router now uses the full width of the Dashboard
+- **Data flow** now runs from top to bottom, with the devices in rows: most used, less used, low or idle, and offline
+- The **menu** hides by itself and opens when you point at it. You can also keep it open
+- **Full screen** button on every page
+- **Fibre connection** for Netlink routers: signal, how much room is left, temperature, errors, and a graph of the last 7 days
+- Netlink login: the saved password is filled in, so you type only the code
+- A Netlink that was added as **Any other router** can be switched to the right type
+- **Show routers as devices** in Home Assistant, through MQTT. Off until you turn it on
+- A ready-made **dashboard card** for Home Assistant
+- **Daily summary** alert at a time you choose. Off until you turn it on
+- The speed test counts correctly on a busy computer

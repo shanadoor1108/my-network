@@ -1,6 +1,6 @@
 # My Network for Home Assistant
 
-See your home network in one panel, with **any router**. You can see which devices are connected, whether the internet works, and how much data you use. With Cudy and OpenWrt routers you also see the speed of each device, and you can control the router. Netlink fibre routers also show their fibre signal.
+See your home network in one panel, with **any router**. You can see which devices are connected, whether the internet works, and how much data you use. With Cudy and OpenWrt routers you also see the speed of each device, and you can control the router. Netlink fibre routers also show the strength of their fibre signal.
 
 [![Add to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fshanadoor1108%2Fmy-network)
 
@@ -18,6 +18,8 @@ See your home network in one panel, with **any router**. You can see which devic
 - Get an alert when the internet, a router or a camera goes offline.
 - Restart a router every week at a time you choose, or when the internet stays down.
 - Get an alert before you reach your monthly data limit.
+- Get a short summary on your phone every evening.
+- See whether your fibre signal is getting weaker (Netlink).
 - Turn Wi-Fi off at night and on again in the morning.
 - Pause the internet for the kids' devices (Cudy).
 - Check whether slow internet comes from your provider or from your Wi-Fi.
@@ -53,7 +55,7 @@ You can use one router or up to 12, in any mix. For the **Netlink** and **Any ot
 
 To **control** a Cudy router, you also need the **Cudy Router** integration from HACS, version 1.3.51 or newer. Monitoring works without it.
 
-> This is an early version. Live monitoring was tested with the two routers above. The **Any other router** type was tested on a real Cudy WR3000 without its password, and with a simulated router. The **Netlink** type was tested with saved pages of a real router, and its login with a simulated one. The buttons, automations and phone alerts were tested with simulated routers. Other brands have not been tried yet, so [tell us](https://github.com/shanadoor1108/my-network/issues) how yours works.
+> This is an early version. Live monitoring was tested with the two routers above. The **Any other router** type was tested on a real Cudy WR3000 without its password, and with a simulated router. The **Netlink** type was tested with saved pages of a real router, and its login with a simulated one. The buttons, automations, phone alerts and MQTT devices were tested with simulated routers and a simulated Home Assistant. Other brands have not been tried yet, so [tell us](https://github.com/shanadoor1108/my-network/issues) how yours works.
 
 ## Install
 
@@ -80,17 +82,23 @@ Netlink asks for a code at each login. The app shows it on the **Dashboard**:
 2. Type the code you see next to **New code**.
 3. Choose **Log in**.
 
-The login is saved, so next time you type only the code. The app stays logged in until the router ends the login, for example after a restart. You then get an alert.
+The login is saved. Next time the password is filled in, and you type only the code. The app stays logged in until the router ends the login, for example after a restart. You then get an alert.
 
 ![Netlink login with the code from the router](images/netlink-login.png)
 
-![Dashboard with a Netlink fibre router](images/netlink.png)
+The **Fibre connection** card shows the signal, how much room is left before it is too weak, the temperature and errors, and a graph of the last 7 days. Closer to 0 is stronger. Below -27 dBm the internet can become slow or stop.
+
+![Dashboard with a Netlink fibre router and its fibre connection](images/netlink.png)
 
 The app tries to find out by itself which router is behind which. If it gets this wrong, change **Internet from** on the **Routers** page.
 
 ![Routers page with a router and the form to add another](images/routers.png)
 
 ## The pages
+
+### Menu and full screen
+
+The menu on the left shows only its pictures. Point at it to open it, or choose **Keep menu open** at the bottom. **Full screen** at the top of every page is handy for a wall tablet or TV.
 
 ### Hide details
 
@@ -108,13 +116,19 @@ Each port is one device and always keeps its place, like on a real network switc
 - **Green:** connected, but the router does not tell its speed
 - **Dark:** offline
 
-Choose **Full screen** to show it on a wall tablet or TV.
+Choose **Enlarge** to show only the network center on the whole screen.
 
 ![Network center with one port per device](images/network-center.png)
 
 ### Data flow
 
-Shows how data moves from the internet through each router to every device. If the router tells the data of each device, they are ranked by download today, most first. Thicker, faster lines mean more data right now.
+Shows how data moves from the internet at the top, through each router, down to every device. Thicker, faster lines mean more data right now. The devices are in rows by download today, most first:
+
+1. **Most used**
+2. **Less used**
+3. **Low or idle**
+4. **Use not known**, if the router does not tell the data of each device
+5. **Offline**
 
 Routers can't see simple network switches or extenders. You can add them here, then open a device and choose the switch under **Connected through**.
 
@@ -183,7 +197,7 @@ A test runs every night at 03:30 until you change or turn it off. **One test can
 
 ### Alerts
 
-A list of everything that happened, such as new devices, outages and automations. You can also get a weekly report on Monday at 9:00.
+A list of everything that happened, such as new devices, outages and automations. You can also get a daily summary at a time you choose, and a weekly report on Monday at 9:00.
 
 ![List of alerts](images/alerts.png)
 
@@ -226,6 +240,22 @@ Each router also has its own sensors. Search for `my_network` in **Settings > To
 | `sensor.my_network_ROUTER_memory` | Memory used (OpenWrt) |
 | `sensor.my_network_ROUTER_fibre_signal` | Fibre signal (Netlink) |
 
+### Routers as devices in Home Assistant
+
+The sensors of My Network work without any setup. If you also want each router as its own device:
+
+1. Install the **Mosquitto broker** app and add the **MQTT** integration in Home Assistant.
+2. In My Network, open **Routers** and turn on **Show routers as devices**.
+3. In Home Assistant, go to **Settings > Devices & services > MQTT**. Each router is listed there with its speed, devices and, for Netlink, its fibre values.
+
+Turning it off, or removing a router, also removes the device.
+
+### Ready-made dashboard card
+
+On the **Routers** page, choose **Show card**, then **Copy**. In Home Assistant, open your dashboard and choose **Edit**, **Add card**, then **Manual**, and paste the text.
+
+![Text of the ready-made dashboard card](images/dashboard-card.png)
+
 ## Updates
 
 When a new version is out, Home Assistant shows an **Update** button in **Settings** and on the My Network app page. Choose **Update**. Your routers, logins, names and history stay.
@@ -261,6 +291,7 @@ Before you **remove** the app, choose **Save backup** on the **Routers** page. R
 | No Cudy controls | Install the Cudy Router integration, version 1.3.51 or newer. If you have more than one Cudy, choose the right one on the **Routers** page |
 | No **Pause internet** button | Turn on client controls in the Cudy Router integration's options |
 | A device shows an address instead of a name | Click it and enter your own name |
+| **Show routers as devices** does not turn on | Install the Mosquitto broker app and add the MQTT integration first |
 | No phone alerts | Check the name in `notify_service`, then restart My Network |
 | The app does not start | Open its **Log** tab, and [report the problem](https://github.com/shanadoor1108/my-network/issues) with that text. Remove anything private first |
 

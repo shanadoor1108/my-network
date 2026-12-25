@@ -15,8 +15,9 @@
   .icon { width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
   .with { display:inline-flex; align-items:center; gap:8px; }
   .dot { width:9px; height:9px; border-radius:50%; background:currentColor; flex:none; }
-  .app { display:grid; grid-template-columns:214px minmax(0,1fr); }
+  .app { display:grid; grid-template-columns:72px minmax(0,1fr); } .pinned .app { grid-template-columns:214px minmax(0,1fr); }
   .side { position:sticky; top:0; height:100vh; padding:20px 14px; border-right:1px solid var(--line); display:flex; flex-direction:column; gap:4px; overflow:auto; }
+  .side { width:72px; overflow:hidden auto; scrollbar-width:none; background:var(--bg); z-index:6; transition:width .16s ease-out; white-space:nowrap; } .side:is(:hover,:has(:focus-visible)), .pinned .side { width:214px; } .side:hover { box-shadow:12px 0 28px rgb(0 0 0 / .45); } .pinned .side { box-shadow:none; } #pin { margin-top:auto; font-size:.85rem; } .side .lab { opacity:0; transition:opacity .16s; } .side:is(:hover,:has(:focus-visible)) .lab, .pinned .side .lab { opacity:1; }
   .brand { display:flex; align-items:center; gap:10px; font-size:1.15rem; font-weight:650; padding:0 12px 18px; } .brand .icon { color:var(--accent); width:26px; height:26px; }
   .side button { display:flex; align-items:center; gap:14px; width:100%; padding:10px 12px; border:1px solid transparent; border-radius:10px; color:var(--muted); text-align:left; }
   .side button:hover { color:var(--text); } .side button[aria-current=page] { background:#2d2d30; border-color:#4a4a50; color:var(--text); }
@@ -116,6 +117,8 @@
   .node .icon { color:var(--accent); } .node.dead { opacity:.6; }
   .node .t { min-width:0; flex:1; } .node b, .node .s { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.25; } .node b { font-size:.88rem; font-weight:600; } .node .s { font-size:.76rem; color:var(--muted); font-variant-numeric:tabular-nums; }
   .node .rank { font-size:.8rem; font-weight:700; color:var(--accent); min-width:25px; }
+  .bandName { position:absolute; left:12px; margin:0; padding:0 8px 0 0; background:var(--card); color:var(--muted); font-size:.82rem; font-weight:600; z-index:1; }
+  .node.leaf .leds, .node.tall .leds { position:absolute; right:10px; top:10px; } .node.leaf b { padding-right:36px; } .node.tall { display:block; padding:7px 9px; } .node.tall .icon { width:18px; height:18px; display:block; margin-bottom:3px; } .node.tall b { font-size:.8rem; }
   .wire { fill:none; stroke:var(--line); } .flow { fill:none; stroke-linecap:round; stroke-dasharray:4 12; }
   .flow.in { stroke:var(--down); animation:flow var(--s) linear infinite; } .flow.out { stroke:var(--up); animation:flow var(--s) linear infinite reverse; }
   @keyframes flow { from { stroke-dashoffset:16; } to { stroke-dashoffset:0; } }
@@ -128,14 +131,15 @@
   .total { font-size:2rem; font-weight:700; line-height:1.15; font-variant-numeric:tabular-nums; }
   /* Hide details: addresses, Wi-Fi names and your own names are covered, for screenshots */
   .hiding :is(.priv,.own,#vName,#aAddr) { color:transparent !important; background:var(--line) !important; border-radius:5px; user-select:none; } .hiding :is(#vName,#aAddr)::placeholder { color:transparent; }
-  @media (prefers-reduced-motion:reduce) { .led, .flow { animation:none !important; } }
+  @media (prefers-reduced-motion:reduce) { .side { transition:none; } .led, .flow { animation:none !important; } }
   @media (max-width:1000px) {
     main { grid-template-columns:minmax(0,1fr); padding:14px 12px 28px; }
-    .app { grid-template-columns:minmax(0,1fr); } .side { position:static; height:auto; flex-direction:row; border-right:0; border-bottom:1px solid var(--line); padding:8px 10px; }
+    .app, .pinned .app { grid-template-columns:minmax(0,1fr); } .side, .side:is(:hover,:has(:focus-visible)), .pinned .side { width:auto; box-shadow:none; overflow:auto; } #pin { display:none; } .side .lab { opacity:1; } .side { position:static; height:auto; flex-direction:row; border-right:0; border-bottom:1px solid var(--line); padding:8px 10px; }
     .side .brand { display:none; } .side button { width:auto; padding:8px 11px; gap:8px; flex:none; }
     header .end { margin-left:0; }
   }
   @media (max-width:760px) { .unit { grid-template-columns:minmax(0,1fr); } .rack { padding:8px; } .rack::before, .rack::after { display:none; } .sockets { grid-template-columns:repeat(auto-fill,minmax(98px,1fr)); } }
+  textarea { resize:vertical; }
   @media (max-width:560px) { .facts, .tiles { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 </style>
 </head>
@@ -143,17 +147,18 @@
   <header>
     <h1 id="title">Dashboard</h1>
     <div class="stat" id="sNet"></div><div class="stat" id="sOn"></div><div class="stat" id="sOff"></div><div class="stat" id="sWired"></div><div class="stat" id="sWifi"></div>
-    <div class="end"><p class="muted" id="updated" role="status">Loading…</p><button type="button" id="hide" aria-pressed="false" title="Covers addresses, Wi-Fi names and device names, so you can share a screenshot">Hide details</button></div>
+    <div class="end"><p class="muted" id="updated" role="status">Loading…</p><button type="button" id="fullPage">Full screen</button><button type="button" id="hide" aria-pressed="false" title="Covers addresses, Wi-Fi names and device names, so you can share a screenshot">Hide details</button></div>
   </header>
   <section class="card wide" data-page="home rack" id="rackCard">
-    <div class="top"><div><h2>Network center</h2><p class="muted">Each port is one device and keeps its place. <span class="row" style="display:inline-flex;gap:4px 12px"><span><i class="key" style="background:var(--down)"></i>Download</span><span><i class="key" style="background:var(--up)"></i>Upload</span><span>Faster blinking: more data</span><span id="green" hidden>Green: connected, speed not known</span><span>Dark: offline</span></span></p></div><div class="row"><button type="button" id="addHere">Add router</button><button type="button" id="full">Full screen</button></div></div>
+    <div class="top"><div><h2>Network center</h2><p class="muted">Each port is one device and keeps its place. <span class="row" style="display:inline-flex;gap:4px 12px"><span><i class="key" style="background:var(--down)"></i>Download</span><span><i class="key" style="background:var(--up)"></i>Upload</span><span>Faster blinking: more data</span><span id="green" hidden>Green: connected, speed not known</span><span>Dark: offline</span></span></p></div><div class="row"><button type="button" id="addHere">Add router</button><button type="button" id="full">Enlarge</button></div></div>
     <div class="rack" id="rack"></div>
   </section>
   <section class="card" data-page="home"><div class="top"><h2>Connections</h2></div><div class="ports" id="ports"></div></section>
   <section class="card" data-page="home"><div class="top"><h2>Router health</h2></div><div class="health" id="health"></div></section>
   <div id="cards" data-page="home" style="display:contents"></div>
+  <section class="card wide" data-page="home speed" id="fibreCard"><div class="top"><div><h2>Fibre connection</h2><p class="muted" id="fNote"></p></div><div class="row"><span id="fState"></span><select id="fOf" aria-label="Router" hidden></select></div></div><div class="tiles" id="fTiles" style="margin-top:0"></div><h3>Signal received, last 7 days</h3><div class="plot" id="fPlot" role="img" aria-label="Fibre signal over the last 7 days"></div></section>
   <section class="card wide" data-page="flow">
-    <div class="top"><div><h2>Data flow</h2><p class="muted">Devices are ranked by download today, most first. Faster, thicker lines mean more data right now.</p></div>
+    <div class="top"><div><h2>Data flow</h2><p class="muted">The rows show who used the most data today, most first. Faster, thicker lines mean more data right now.</p></div>
       <p class="row muted"><span><i class="key" style="background:var(--down)"></i>Download</span><span><i class="key" style="background:var(--up)"></i>Upload</span></p></div>
     <div class="mapbox"><div id="map"></div></div>
   </section>
@@ -186,10 +191,11 @@
   <section class="card wide" data-page="rules"><div class="top"><div><h2>Restart when the internet is down</h2><p class="muted">Restarts the router if the internet stays down. At most twice a day and once an hour.</p></div></div>
     <form id="heal"><div class="two"><div><label for="hRouter">Router</label><select id="hRouter"></select></div><div><label for="hWait">After this many minutes</label><input id="hWait" type="number" min="5" max="120" step="1" required></div></div><label class="keep"><input type="checkbox" id="hOn"> Turn this on</label><p class="muted" id="hNote" style="margin-bottom:10px"></p><button>Save</button></form></section>
   <section class="card wide" data-page="rules"><div class="top"><h2>Your automations</h2></div><ul class="nets" id="ruleList"></ul></section>
-  <section class="card wide" data-page="alerts"><div class="top"><div><h2>Alerts</h2><p class="muted" id="evNote"></p></div><label class="keep" style="margin:0"><input type="checkbox" id="week"> Weekly report on Monday at 9:00</label></div><ul class="nets" id="events"></ul></section>
+  <section class="card wide" data-page="alerts"><div class="top"><div><h2>Alerts</h2><p class="muted" id="evNote"></p></div><div class="row" style="gap:8px 20px"><form id="daily" class="row"><label class="keep" style="margin:0"><input type="checkbox" id="dOn"> Daily summary at</label><input type="time" id="dTime" aria-label="Time of the daily summary" required><button>Save</button></form><label class="keep" style="margin:0"><input type="checkbox" id="week"> Weekly report on Monday at 9:00</label></div></div><ul class="nets" id="events"></ul></section>
   <section class="card" data-page="routers"><div class="top"><h2>Your routers</h2></div><ul class="nets" id="list"></ul></section>
   <section class="card" data-page="routers"><div class="top"><h2>Add a router</h2></div>
     <p style="margin-bottom:12px"><button type="button" id="aFind">Find my router</button></p><form id="add"><div class="two"><div><label for="aKind">Type</label><select id="aKind"><option value="other">Any other router (no password)</option><option value="cudy">Cudy (original firmware)</option><option value="openwrt">OpenWrt</option><option value="netlink">Netlink fibre router (asks for a code)</option></select></div><div><label for="aName">Name</label><input id="aName" maxlength="40" placeholder="Upstairs router"></div><div><label for="aAddr">Address</label><input id="aAddr" required placeholder="192.168.1.1" inputmode="decimal"></div></div><button class="main">Add router</button></form><p class="muted" style="margin-top:12px"><b>Any other router</b> shows connected devices, internet status and, if UPnP is on, the total speed. <b>Cudy</b> and <b>OpenWrt</b> also show each device’s speed, and need a login that you enter on the Dashboard. <b>Netlink</b> shows the fibre signal, total speed and Wi-Fi signal. You type the code its login page asks for. You can add up to 12 routers.</p></section>
+  <section class="card wide" data-page="routers" id="haCard"><div class="top"><h2>Home Assistant</h2></div><ul class="nets" id="haList"></ul></section>
   <section class="card wide" data-page="routers"><div class="top"><h2>Backup</h2></div><p class="muted" style="margin-bottom:12px">Saves your routers, device names, settings and history to a file. Passwords are never included.</p><div class="row"><button type="button" id="bSave">Save backup</button><button type="button" id="bLoad">Restore backup</button><input type="file" id="bFile" accept=".json,application/json" hidden></div></section>
 </main></div>
 <div class="note" id="note" role="status" hidden></div>
@@ -208,6 +214,7 @@
       <div class="row" style="margin:8px 0 12px"><button class="go main">Log in</button><button type="button" class="useSaved">Use saved login</button><button type="button" class="forget">Clear saved login</button></div>
     </form>
     <div class="live" hidden>
+      <p class="hint warn" hidden style="margin-bottom:12px">This is a Netlink fibre router. With its login, you also see the fibre signal, the total speed and the Wi-Fi signal. <button type="button" class="useNet">Use the Netlink type</button></p>
       <dl class="facts"></dl>
       <div class="now"><span><i class="key" style="background:var(--down)"></i><span class="muted">Download</span><b class="dv">–</b></span><span><i class="key" style="background:var(--up)"></i><span class="muted">Upload</span><b class="uv">–</b></span></div>
       <div class="plot" tabindex="0" role="img"></div>
@@ -232,9 +239,11 @@
   <h3>Downloaded, last 14 days</h3><div class="hist" id="vDays"></div><p class="row muted" style="justify-content:space-between"><span id="vFirst"></span><span>Today</span></p>
   <h3 style="margin-top:14px">Online, last 24 hours</h3><div id="vOn"></div><p class="muted" id="vOnNote"></p>
 </form></dialog>
+<dialog id="yaml" class="small" aria-labelledby="yTitle"><div class="top"><h2 id="yTitle">Dashboard card</h2><button type="button" id="yClose">Close</button></div><p class="muted" style="margin-bottom:10px">In Home Assistant, open your dashboard and choose Edit, Add card, then Manual. Paste this text there.</p><textarea id="yText" readonly rows="16" aria-label="Card text" style="width:100%;font:.8rem/1.45 ui-monospace,Consolas,monospace;color:inherit;background:var(--soft);border:1px solid var(--line);border-radius:9px;padding:10px"></textarea><div class="row" style="margin-top:12px"><button type="button" class="main" id="yCopy">Copy</button></div></dialog>
 <dialog id="ask" class="small" aria-labelledby="kTitle"><h2 id="kTitle" style="margin-bottom:8px"></h2><p id="kText"></p><div id="kPick" style="margin-top:12px"><label for="kTime">For how long?</label><select id="kTime"><option value="30">30 minutes</option><option value="60" selected>1 hour</option><option value="120">2 hours</option><option value="480">8 hours</option><option value="0">Until I turn it on</option></select></div><div class="row" style="margin-top:18px"><button type="button" class="main" id="kYes"></button><button type="button" id="kNo">Cancel</button></div></dialog>
 <script>
 const ICONS = {
+  pin: 'M9 3h6l-1 6 4 4H6l4-4zM12 13v8',
   router: 'M4 13h16a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1zM7 13V5M17 13V5M7 16h.01M11 16h.01',
   extender: 'M9 11h6a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1zM12 15.5h.01M9.5 8a3.5 3.5 0 0 1 5 0M6.8 5.2a7.4 7.4 0 0 1 10.4 0',
   globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 2.6 3.8 5.6 3.8 9s-.8 6.4-3.8 9c-3-2.6-3.8-5.6-3.8-9S9 5.6 12 3z',
@@ -384,10 +393,11 @@ $('rule').onsubmit = e => { e.preventDefault(); if (!$('rWhat').value) return no
 // ---- router cards ----
 function makeCard(key) {
   const c = $('card').content.firstElementChild.cloneNode(true), q = s => c.querySelector(s); history[key] ??= [];
-  const u = ui[key] = { card: c, name: q('h2'), badge: q('.badge'), sub: q('.sub'), msg: q('.msg'), form: q('form'), user: q('.user'), input: q('.pass'), save: q('.save'), keep: q('.keep'), note: q('.savedNote'), useSaved: q('.useSaved'), forget: q('.forget'), edit: q('.edit'), live: q('.live'), facts: q('.facts'), logout: q('.logout'), more: q('.more'), boot: q('.boot'), state: q('.state'), plot: q('.plot'), codeBox: q('.codeBox'), code: q('.code'), typed: q('.typed'), dv: q('.dv'), uv: q('.uv') };
+  const u = ui[key] = { card: c, name: q('h2'), badge: q('.badge'), sub: q('.sub'), msg: q('.msg'), form: q('form'), user: q('.user'), input: q('.pass'), save: q('.save'), keep: q('.keep'), note: q('.savedNote'), useSaved: q('.useSaved'), forget: q('.forget'), edit: q('.edit'), live: q('.live'), facts: q('.facts'), logout: q('.logout'), more: q('.more'), boot: q('.boot'), state: q('.state'), plot: q('.plot'), hint: q('.hint'), codeBox: q('.codeBox'), code: q('.code'), typed: q('.typed'), dv: q('.dv'), uv: q('.uv') };
   u.badge.append(icon(R(key).kind === 'openwrt' ? 'extender' : 'router'));
   u.input.id = 'pw-' + key; u.user.id = 'user-' + key; q('.pl').htmlFor = u.input.id; q('.ul').htmlFor = u.user.id; u.typed.id = 'code-' + key; q('.cl').htmlFor = u.typed.id;
   u.getCode = async () => { u.asking = true; u.typed.value = ''; u.code.textContent = '…'; try { const r = await fetch('api/code?router=' + key), c = await r.json(); if (!r.ok) throw new Error(c.message); u.code.textContent = c.code || 'Not needed'; } catch (e) { u.code.textContent = '–'; u.problem = e.message; u.msg.textContent = e.message; } };
+  q('.useNet').onclick = async e => { if (await act(e.target, { action: 'netlink', id: key }, 'routers', 'Now enter its login and code.')) { u.input.focus(); } };
   q('.newCode').onclick = () => { u.problem = ''; u.getCode(); }; u.user.value = R(key).user;
   const busy = async (button, word, work) => {
     const old = button.textContent; button.disabled = true; button.textContent = word; u.msg.textContent = '';
@@ -414,8 +424,8 @@ function show(key) {
   const u = ui[key], d = state[key], r = R(key), on = d.state === 'ok', login = d.state === 'login', s = d.saved;
   u.name.textContent = r.name; u.plot.setAttribute('aria-label', `${r.name} speed over the last 10 minutes. The readings are listed under Details.`);
   const free = r.kind === 'other', net = r.kind === 'netlink'; u.form.hidden = free || (!(login && (net || !(S.ha && s && !s.bad))) && !u.editing); u.codeBox.hidden = !net; if (net && !u.form.hidden && !u.asking) u.getCode(); if (u.form.hidden) u.asking = false; u.logout.hidden = free || login || S.ha; u.edit.hidden = free || (login && !u.form.hidden && !u.editing); u.edit.setAttribute('aria-expanded', !!u.editing);
-  u.keep.hidden = !S.canSave || S.ha; u.forget.hidden = !s || s.fixed; u.useSaved.hidden = !s || !login || net; u.input.placeholder = net && s ? 'Saved' : ''; u.boot.hidden = !on || !r.reboot;
-  u.note.textContent = [S.ha ? 'The login is kept in this app’s private data in Home Assistant.' : '', s?.fixed ? 'Now using the login from the Configuration tab.' : s ? `A login is saved for "${s.user}". To update it, enter the new one${S.ha ? '' : ' and keep Save ticked'}.` : ''].filter(Boolean).join(' ');
+  u.keep.hidden = !S.canSave || S.ha; u.forget.hidden = !s || s.fixed; u.useSaved.hidden = !s || !login || net; u.input.placeholder = s && !s.bad ? '•••••••• saved' : ''; u.hint.hidden = !d.netlink; if (net && !u.user.value && document.activeElement !== u.user) u.user.value = r.user; u.boot.hidden = !on || !r.reboot;
+  u.note.textContent = [S.ha ? 'The login is kept in this app’s private data in Home Assistant.' : '', s?.fixed ? 'Now using the login from the Configuration tab.' : s && net && !s.bad ? 'Your password is filled in. Type only the code. If you changed the password on the router, enter the new one.' : s ? `A login is saved for "${s.user}". To update it, enter the new one${S.ha ? '' : ' and keep Save ticked'}.` : ''].filter(Boolean).join(' ');
   if (s && !u.known) { u.user.value = s.user; u.save.checked = true; } u.known = !!s; u.live.hidden = u.more.hidden = !on;
   u.state.replaceChildren(...(on ? [leds(d.down, d.up)] : []), on ? light('good', 'Online') : login ? light('warn', free ? 'Connecting' : 'Not logged in') : light('bad', 'Not reachable'));
   u.msg.textContent = u.problem || (login && s?.bad) || d.message || '';
@@ -498,8 +508,8 @@ function drawRack() {
   if (!S.routers.length) box.append(cls(el('p', 'No routers yet. Choose Add router, then Find my router.'), 'muted'));
 }
 $('addHere').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); go('routers'); $('aName').focus(); };
-$('full').hidden = !document.fullscreenEnabled; $('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('rackCard').requestFullscreen().catch(() => note('Full screen is not allowed here.'));
-document.onfullscreenchange = () => { $('full').textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; if (S) drawRack(); };
+$('full').hidden = !document.fullscreenEnabled; $('fullPage').hidden = !document.fullscreenEnabled; $('fullPage').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => note('Full screen is not allowed here.')); $('full').onclick = () => document.fullscreenElement === $('rackCard') ? document.exitFullscreen() : $('rackCard').requestFullscreen().catch(() => note('Full screen is not allowed here.'));
+document.onfullscreenchange = () => { $('full').textContent = document.fullscreenElement === $('rackCard') ? 'Make smaller' : 'Enlarge'; $('fullPage').textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; if (S) dispatchEvent(new Event('resize')); };
 
 // ---- groups ----
 function drawGroups() {
@@ -588,58 +598,71 @@ $('vClose').onclick = () => $('dev').close(); $('dev').onclose = () => { shown =
 $('devForm').onsubmit = async e => { e.preventDefault(); if (await act(null, { mac: shown, name: $('vName').value, type: $('vType').value, trusted: $('vTrust').checked, watch: $('vWatch').checked, limit: +$('vLimit').value || 0, group: $('vGroup').value, via: $('vVia').value, ...(S.ha && { sched: { on: $('vSched').checked, from: $('vFrom').value, to: $('vTo').value } }) }, 'device', 'Saved')) $('dev').close(); };
 $('vPause').onclick = async () => { const d = all.find(x => x.mac === shown); if (d) { await act($('vPause'), { action: 'pause', mac: d.mac, on: !d.paused }, 'control', d.paused ? 'Internet is back on' : 'Internet paused'); } };
 
-// ---- data flow ----
+// ---- data flow: from top to bottom ----
+// Internet, then routers and switches, then the devices in rows: most used, less used, low or idle, offline.
+const BANDS = ['Most used', 'Less used', 'Low or idle', 'Use not known', 'Offline'];
+function bandOf(d) { const t = d.today.down; return d.gone ? 4 : mute(d) && !t ? 3 : t < 1e5 || t < topDown * .01 ? 2 : t < topDown * .1 ? 1 : 0; }
 function drawFlow() {
   const box = $('map'); let W = box.parentNode.clientWidth; if (page !== 'flow' || !W || pressed(box)) return;
-  if (!S.routers.some(r => isOk(r.id))) { box.style.height = ''; box.replaceChildren(cls(el('p', 'Log in to a router to see the data flow.'), 'muted')); return; }
-  const wide = box.parentNode.clientWidth >= 760, rowH = wide ? 50 : 54, nodeH = wide ? 42 : 46, nodes = [], used = new Set();
+  if (!S.routers.some(r => isOk(r.id))) { box.style.height = box.style.width = ''; box.replaceChildren(cls(el('p', 'Log in to a router to see the data flow.'), 'muted')); return; }
+  const nodes = [], used = new Set();
   // What hangs behind each thing: "Connected through" first, otherwise its router.
-  const inside = new Map(), put = (id, k) => inside.set(id, [...(inside.get(id) || []), k]), here = new Set([...live.map(d => d.mac), ...S.extras.map(x => x.id)]), byMac = new Map(all.map(d => [d.mac, d]));
-  for (const d of live) if (d.via && !here.has(d.via) && byMac.has(d.via)) here.add(d.via);
+  const inside = new Map(), put = (id, k) => inside.set(id, [...(inside.get(id) || []), k]), here = new Set([...all.map(d => d.mac), ...S.extras.map(x => x.id)]);
   for (const x of S.extras) put(here.has(x.via) || R(x.via) ? x.via : S.routers[0].id, { kind: 'extra', eq: x, id: x.id });
-  for (const d of all) if (here.has(d.mac)) put(d.via && here.has(d.via) ? d.via : d.router, { kind: 'device', d, id: d.mac });
-  const total = n => { n.down = n.own?.[0] || 0; n.up = n.own?.[1] || 0; for (const k of n.kids) { n.down += k.down; n.up += k.up; } };
-  const grow = (n, depth) => { n.depth = depth; if (n.d) n.own = [n.d.down || 0, n.d.up || 0]; nodes.push(n); used.add(n.id); n.kids = (inside.get(n.id) || []).filter(k => !used.has(k.id)).map(k => grow(k, depth + 1)); total(n); return n; };
+  for (const d of all) put(d.via && here.has(d.via) ? d.via : d.router, { kind: 'device', d, id: d.mac });
+  const grow = (n, depth) => { n.depth = depth; nodes.push(n); used.add(n.id); n.kids = (inside.get(n.id) || []).filter(k => !used.has(k.id)).map(k => grow(k, depth + 1)); n.down = (n.d?.gone ? 0 : n.d?.down) || 0; n.up = (n.d?.gone ? 0 : n.d?.up) || 0; for (const k of n.kids) { n.down += k.down; n.up += k.up; } return n; };
   const branch = (r, depth) => {                    // router, then what hangs from it
-    if (used.has(r.id)) return null; used.add(r.id);
-    const n = { kind: 'router', r, depth, ok: isOk(r.id) }; nodes.push(n);
+    if (used.has(r.id)) return null; used.add(r.id); const n = { kind: 'router', r, id: r.id, depth, ok: isOk(r.id) }; nodes.push(n);
     n.kids = [...S.routers.filter(x => x.parent === r.id).map(x => branch(x, depth + 1)), ...(inside.get(r.id) || []).filter(k => !used.has(k.id)).map(k => grow(k, depth + 1))].filter(Boolean);
-    if (n.ok) { n.down = state[r.id].down || 0; n.up = state[r.id].up || 0; } else { n.down = n.up = 0; } return n;
+    n.down = n.ok ? state[r.id].down || 0 : 0; n.up = n.ok ? state[r.id].up || 0 : 0; return n;
   };
-  const top = { kind: 'net', depth: 0 }; nodes.push(top);
-  top.kids = [...S.routers.filter(r => !r.parent), ...S.routers].map(r => branch(r, 1)).filter(Boolean); total(top);
-  const leaf = n => !n.kids.length && (n.kind === 'device' || n.kind === 'extra'), deep = Math.max(...nodes.filter(n => !leaf(n)).map(n => n.depth)) + 1;
-  const tight = wide && deep * 178 + 270 > W; if (tight) W = Math.max(...nodes.filter(leaf).map(n => n.depth), deep) * 178 + 270;
-  const devW = Math.min(340, W * .32, Math.max(270, W - deep * 270)), step = (W - devW) / deep, midW = Math.min(245, step - 34);
-  let line = 0;
-  const place = n => {
-    if (wide) {
-      n.kids.forEach(place); n.w = leaf(n) ? devW : midW; n.x = leaf(n) ? (tight ? n.depth * step : W - devW) : n.depth * step;
-      n.y = n.kids.length ? (n.kids[0].y + n.kids.at(-1).y) / 2 : line++ * rowH;
-    } else { n.x = n.depth * 18; n.w = W - n.x; n.y = line++ * rowH; n.kids.forEach(place); }
-  };
-  place(top);
-  const H = line * rowH, s = svg('svg', { width: W, height: H, 'aria-hidden': 'true' }), now = Date.now();
-  for (const n of nodes) for (const k of n.kids) {
-    const y0 = n.y + nodeH / 2, y1 = k.y + nodeH / 2, x0 = n.x + n.w, m = (x0 + k.x) / 2;
-    const d = off => wide ? `M${x0} ${y0 + off}C${m} ${y0 + off} ${m} ${y1 + off} ${k.x} ${y1 + off}` : `M${n.x + 9 + off} ${n.y + nodeH}V${y1 + off}H${k.x}`;
+  const top = { kind: 'net', depth: 0, id: 'net' }; nodes.push(top); top.kids = [...S.routers.filter(r => !r.parent), ...S.routers].map(r => branch(r, 1)).filter(Boolean); top.down = top.kids.reduce((a, k) => a + k.down, 0); top.up = top.kids.reduce((a, k) => a + k.up, 0);
+  // Upper part: every router and switch has its own lane, so no line runs behind another box.
+  const leaf = n => n.kind === 'device' && !n.kids.length, hubs = nodes.filter(n => !leaf(n) && n !== top), small = W < 560, GAP = small ? 16 : 24, hubH = small ? 80 : 48, tierH = small ? 108 : 92;
+  const shown = W, lift = hubH - 48; W = Math.max(W, hubs.length * (small ? 88 : 190)); const lane = W / Math.max(1, hubs.length), hubW = Math.min(250, lane - (small ? 8 : 16)), deep = Math.max(...hubs.map(n => n.depth), 0);
+  hubs.forEach((n, i) => { n.x = i * lane + (lane - hubW) / 2; n.w = hubW; n.h = hubH; n.y = n.depth * tierH - lift; });
+  const mid = n => n.x + n.w / 2; top.w = Math.min(250, W); top.h = 48; top.y = 0; top.x = Math.max(0, Math.min(shown - top.w, (top.kids.length ? (mid(top.kids[0]) + mid(top.kids.at(-1))) / 2 : W / 2) - top.w / 2));
+  // Lower part: rows of devices
+  const room = (small ? shown : W) - GAP / 2, cols = Math.max(small ? 2 : 1, Math.floor(room / ((small ? 150 : 205) + GAP))), devW = room / cols - GAP, thin = devW < 175, devH = thin ? 80 : 66, hubLine = deep * tierH + 60, labels = []; let y = hubLine + 64, line = 0;
+  const firstY = y - 6, into = k => k.x + k.w - (thin ? 14 : k.w * .25);      // lines arrive right of the row names
+  BANDS.forEach((name, b) => {
+    const list = nodes.filter(n => leaf(n) && bandOf(n.d) === b).sort((a, c) => b === 4 ? (c.d.last || 0) - (a.d.last || 0) : (a.d.rank ?? 9999) - (c.d.rank ?? 9999) || (a.d.label < c.d.label ? -1 : 1)); if (!list.length) return;
+    labels.push([name + ' · ' + list.length, y]); y += 22;
+    list.forEach((n, i) => { const c = i % cols; if (c === 0 && i) { y += devH + 22; line++; } n.x = GAP / 2 + c * (devW + GAP); n.y = y; n.w = devW; n.h = devH; n.line = line; n.band = b; });
+    y += devH + 26; line++;
+  });
+  const H = y, s = svg('svg', { width: W, height: H, 'aria-hidden': 'true' }), now = Date.now();
+  // More data: thicker and faster.
+  const wire = (d, down, up) => {
     s.append(svg('path', { d: d(0), class: 'wire', 'stroke-width': 1.5 }));
-    // More data: thicker and faster.
-    for (const [bits, name, off] of [[k.down, 'in', -2.5], [k.up, 'out', 2.5]]) if (bits >= 1500) {
+    for (const [bits, name, off] of [[down, 'in', -2.5], [up, 'out', 2.5]]) if (bits >= 1500) {
       const power = Math.min(1, Math.log10(bits / 1000) / 5), sec = 1.7 - 1.35 * power, p = svg('path', { d: d(off), class: 'flow ' + name, 'stroke-width': (1.6 + 3 * power).toFixed(1) });
       p.style.setProperty('--s', sec.toFixed(2) + 's'); p.style.animationDelay = -(now % (sec * 1000)) + 'ms'; s.append(p);
     }
+  };
+  for (const n of [top, ...hubs]) {
+    const x0 = mid(n), y0 = n.y + n.h;
+    for (const k of n.kids.filter(k => !leaf(k))) { const x1 = mid(k), m = (y0 + k.y) / 2; wire(o => `M${x0 + o} ${y0}C${x0 + o} ${m} ${x1 + o} ${m} ${x1 + o} ${k.y}`, k.down, k.up); }
+    const mine = n.kids.filter(k => leaf(k) && k.band !== 4); if (!mine.length) continue;      // an offline device has no line
+    wire(o => `M${x0 + o} ${y0}V${hubLine}`, mine.reduce((a, k) => a + k.down, 0), mine.reduce((a, k) => a + k.up, 0));
+    for (const k of mine) {
+      const x1 = into(k), m = (hubLine + firstY) / 2; if (!k.line) { wire(o => `M${x0 + o} ${hubLine}C${x0 + o} ${m} ${x1 + o} ${m} ${x1 + o} ${firstY}V${k.y}`, k.down, k.up); continue; }
+      // Lower rows: down through the gap between two columns, never behind a device.
+      const g = k.x + k.w + GAP / 2 + (k.line % 3 - 1) * (small ? 1.5 : 3);
+      wire(o => `M${x0 + o} ${hubLine}C${x0 + o} ${m} ${g + o} ${m} ${g + o} ${firstY}V${k.y - 18}C${g + o} ${k.y - 6} ${x1 + o} ${k.y - 16} ${x1 + o} ${k.y}`, k.down, k.up);
+    }
   }
-  const now2 = n => `↓ ${speed(n.down)}  ↑ ${speed(n.up)}`;
-  const kids = nodes.map(n => {
-    const d = n.d, dev = n.kind === 'device', gone = d?.gone || (n.kind === 'router' && !n.ok), e = dev ? btn('', () => openDevice(d.mac)) : el('div');
-    e.className = 'node' + (gone ? ' dead' : '');
-    if (dev) { e.dataset.key = d.mac; e.append(cls(el('span', d.rank ? '#' + d.rank : ''), 'rank')); }
-    if (leaf(n) || !wide || midW > 190) e.append(icon(dev ? typeOf(d) : n.kind === 'extra' ? n.eq.type : n.kind === 'net' ? 'globe' : n.r.kind === 'openwrt' ? 'extender' : 'router'));
-    e.append(cls(el('span', '', el('b', dev ? d.label : n.kind === 'net' ? 'Internet' : n.kind === 'extra' ? n.eq.name : n.r.name), cls(el('span', gone ? dev ? 'Offline' : 'Not connected' : dev && !n.kids.length && mute(d) ? 'Connected' + (d.ip ? ' · ' + d.ip : '') : dev && !n.kids.length ? `${size(d.today.down)} today · ${now2(n)}` : now2(n)), 's')), 't'), leds(n.down, n.up, gone, d?.mac || n.id || n.r?.id || '', dev && !n.kids.length && mute(d)));
-    e.title = dev ? `${d.label}: ${d.link}${mute(d) ? '' : ', ' + now2(n)}` : ''; Object.assign(e.style, { left: n.x + 'px', top: n.y + 'px', width: n.w + 'px', height: nodeH + 'px' }); return e;
+  const two = n => ['↓ ' + speed(n.down), '↑ ' + speed(n.up)], now2 = n => `↓ ${speed(n.down)}  ↑ ${speed(n.up)}`;
+  const kids = nodes.sort((a, b) => a.y - b.y || a.x - b.x).map(n => {
+    const d = n.d, dev = n.kind === 'device', quiet = dev && !n.kids.length && mute(d), gone = d?.gone || (n.kind === 'router' && !n.ok), e = dev ? btn('', () => openDevice(d.mac)) : el('div'), sub = t => cls(el('span', t), 's'); tall = small && hubs.includes(n); e.className = 'node' + (gone ? ' dead' : '') + (leaf(n) ? ' leaf' : tall ? ' tall' : '');
+    if (dev) { e.dataset.key = d.mac; if (d.rank && !small) e.append(cls(el('span', '#' + d.rank), 'rank')); }
+    if (!small || !leaf(n)) e.append(icon(dev ? typeOf(d) : n.kind === 'extra' ? n.eq.type : n.kind === 'net' ? 'globe' : n.r.kind === 'openwrt' ? 'extender' : 'router'));
+    const text = gone ? dev ? ['Offline', d.last ? 'Last seen ' + seen(d.last) : ''] : ['Not connected'] : quiet ? ['Connected', d.ip || ''] : leaf(n) ? [(small && d.rank ? '#' + d.rank + ' · ' : '') + size(d.today.down) + ' today', ...(thin ? two(n) : [now2(n)])] : tall ? two(n) : [now2(n)];
+    e.append(cls(el('span', '', el('b', dev ? d.label : n.kind === 'net' ? 'Internet' : n.kind === 'extra' ? n.eq.name : n.r.name), ...text.filter(Boolean).map(sub)), 't'), leds(n.down, n.up, gone, n.id, quiet));
+    e.title = dev ? `${d.label}: ${gone ? 'offline' : d.link + (quiet ? '' : ', ' + now2(n))}` : ''; Object.assign(e.style, { left: n.x + 'px', top: n.y + 'px', width: n.w + 'px', height: n.h + 'px' }); return e;
   });
-  box.style.height = H + 'px'; redraw(box, [s, ...kids]);
+  const names = labels.map(([t, at]) => { const e = cls(el('h3', t), 'bandName'); e.style.top = at - 4 + 'px'; return e; });
+  box.style.height = H + 'px'; box.style.width = W + 'px'; redraw(box, [s, ...names, ...kids]);
 }
 
 // ---- Wi-Fi ----
@@ -706,7 +729,8 @@ function drawHeal() {
   $('hNote').textContent = !list.length ? 'None of your routers has a restart control here.' : 'Choose the router that is connected to the internet.' + (S.ha ? '' : ' Works only while this laptop is on and My Network is logged in.');
   if (!typing.heal) { choices($('hRouter'), list.length ? list : [['', 'No router']], x.router); $('hWait').value = x.wait; $('hOn').checked = x.on; }
 }
-for (const id of ['month', 'heal']) $(id).oninput = () => { typing[id] = true; };
+$('daily').onsubmit = async e => { e.preventDefault(); if (await act(null, { daily: { on: $('dOn').checked, time: $('dTime').value } }, 'settings', $('dOn').checked ? 'You get a summary every day at ' + $('dTime').value : 'Daily summary is off')) typing.daily = false; };
+for (const id of ['month', 'heal', 'daily']) $(id).oninput = () => { typing[id] = true; };
 $('month').onsubmit = async e => { e.preventDefault(); if (await act(null, { month: { limit: +$('mLimit').value, day: +$('mDay').value, router: $('mRouter').value } }, 'settings', 'Saved')) { typing.month = false; drawMonth(); } };
 $('heal').onsubmit = async e => { e.preventDefault(); if (await act(null, { heal: { on: $('hOn').checked, router: $('hRouter').value, wait: +$('hWait').value } }, 'settings', $('hOn').checked ? 'It will restart after ' + $('hWait').value + ' minutes without internet' : 'Turned off')) { typing.heal = false; drawHeal(); } };
 
@@ -744,7 +768,7 @@ $('auto').onsubmit = async e => { e.preventDefault(); if (await act(null, { auto
 
 // ---- alerts and routers ----
 function drawEvents() {
-  $('week').checked = S.weekly.on;
+  $('week').checked = S.weekly.on; if (!typing.daily) { $('dOn').checked = S.daily.on; $('dTime').value = S.daily.time; }
   $('evNote').textContent = S.ha ? 'Also sent to Home Assistant, and to your phone if you set it in the Configuration tab.' : 'Shown here only. The Home Assistant app can also send them to your phone.';
   $('events').replaceChildren(...S.events.map(e => el('li', '', icon({ new: 'devices', internet: 'globe', router: 'router', device: 'unknown', limit: 'stats', report: 'stats', speed: 'speed', rule: 'clock' }[e.type] || 'bell'), el('div', '', ['internet', 'speed'].includes(e.type) ? el('b', e.title) : cls(el('b', e.title), 'own'), ...e.text.split('\n').filter(Boolean).map(x => cls(el('div', x), ['internet', 'speed'].includes(e.type) ? 'muted' : 'muted own'))), cls(el('span', seen(e.t)), 'muted'))));
   if (!S.events.length) $('events').append(cls(el('li', 'No alerts yet'), 'muted'));
@@ -790,8 +814,33 @@ function gauge(name, v) {
   if (v > 0) s.append(svg('path', { d: arc, pathLength: 100, fill: 'none', stroke: color, 'stroke-width': 11, 'stroke-linecap': 'round', 'stroke-dasharray': Math.min(v, 100) + ' 200' }));
   s.append(svg('text', { x: 60, y: 60, fill: color }, v == null ? '–' : v + '%')); return el('div', '', cls(el('span', name), 'muted'), s);
 }
+const fibreWord = v => !Number.isFinite(v) ? ['–', 'var(--muted)', 'warn'] : v > -8 ? ['Too strong', 'var(--warn)', 'warn'] : v < -27 ? ['Very weak', 'var(--bad)', 'bad'] : v < -25 ? ['Weak', 'var(--warn)', 'warn'] : ['Good', 'var(--good)', 'good'];
+function drawFibre() {
+  const list = S.routers.filter(r => isOk(r.id) && state[r.id].fibre), box = $('fibreCard'); box.hidden = !box.dataset.page.split(' ').includes(page) || !list.length; if (box.hidden) return;
+  choices($('fOf'), list.map(r => [r.id, r.name]), $('fOf').value); $('fOf').hidden = list.length < 2; const r = R($('fOf').value), d = state[r.id], m = d.fibreMore || {}, v = parseFloat(d.fibre), [word, , tone] = fibreWord(v), pts = S.fibres[r.id] || [], unit = (x, u, n = 1) => x == null ? '–' : x.toFixed(n) + ' ' + u;
+  $('fState').replaceChildren(light(tone, word)); $('fNote').textContent = r.name + '. ' + (v < -25 ? 'The signal is weak. Check that the fibre cable is not bent or loose, then call your provider.' : v > -8 ? 'The signal is stronger than normal. Ask your provider to check it.' : 'Closer to 0 is stronger. Below -27 dBm the internet can become slow or stop.');
+  const low = pts.length ? Math.min(...pts.map(q => q[1])) : null;
+  tiles('fTiles', [['Signal received', d.fibre], ['Room before too weak', unit(Math.max(0, v + 27), 'dB')], ['Weakest in 7 days', unit(low, 'dBm')], ['Signal sent', unit(m.sent, 'dBm')], ['Temperature', unit(m.temp, '°C', 0)], ['Errors', m.errors ?? '–'], ['Lost when sending', m.lost ?? '–'], ['Line', m.state || '–']]);
+  chart($('fPlot'), [{ pts, color: 'var(--accent)', gap: 7200000 }], pts[0]?.[0] || 0, pts.at(-1)?.[0] || 0, q => Math.round(q) + ' dBm', -30, -10);
+}
+$('fOf').onchange = () => drawFibre();
+// ---- Home Assistant: devices and a ready-made card ----
+function cardText() {
+  const L = ['type: vertical-stack', 'cards:', '  - type: glance', '    title: My Network', '    entities:', ...[['binary_sensor.my_network_internet', 'Internet'], ['sensor.my_network_download', 'Download'], ['sensor.my_network_upload', 'Upload'], ['sensor.my_network_devices_online', 'Devices']].flatMap(([e, n]) => ['      - entity: ' + e, '        name: ' + n])];
+  for (const r of S.routers) if (r.kind === 'netlink') L.push('  - type: gauge', '    entity: sensor.my_network_' + r.id + '_fibre_signal', '    name: ' + JSON.stringify(r.name + ' fibre signal'), '    min: -30', '    max: -8', '    needle: true', '    severity:', '      red: -30', '      yellow: -27', '      green: -25');
+    else if (r.kind === 'openwrt') L.push('  - type: gauge', '    entity: sensor.my_network_' + r.id + '_memory', '    name: ' + JSON.stringify(r.name + ' memory'), '    min: 0', '    max: 100', '    severity:', '      green: 0', '      yellow: 75', '      red: 90');
+  L.push('  - type: history-graph', '    title: Speed', '    hours_to_show: 24', '    entities:', '      - sensor.my_network_download', '      - sensor.my_network_upload', '  - type: entities', '    title: Data and routers', '    entities:', '      - entity: sensor.my_network_download_today', '        name: Downloaded today', '      - entity: sensor.my_network_data_this_month', '        name: This month', ...S.routers.flatMap(r => ['      - entity: binary_sensor.my_network_' + r.id, '        name: ' + JSON.stringify(r.name)]));
+  return L.join('\n') + '\n';
+}
+$('yClose').onclick = () => $('yaml').close(); $('yCopy').onclick = async () => { let ok = false; try { await navigator.clipboard.writeText($('yText').value); ok = true; } catch { $('yText').focus(); $('yText').select(); try { ok = document.execCommand('copy'); } catch {} } $('yCopy').textContent = ok ? 'Copied' : 'Selected. Press Ctrl+C'; };
+let haKey = '';
+function drawHa() {
+  $('haCard').hidden = page !== 'routers' || !S.ha; const key = JSON.stringify([S.mqtt, hiding]); if (!S.ha || key === haKey || pressed($('haList'))) return; haKey = key;
+  redraw($('haList'), [entry('devices', 'Show routers as devices', 'Each router becomes a device in Home Assistant, with its speed, devices and fibre values. Needs the Mosquitto broker app and the MQTT integration', toggle('Show routers as devices', S.mqtt, async b => { await act(b, { mqtt: { on: !S.mqtt } }, 'settings', S.mqtt ? 'Off' : 'Done. See Settings, Devices & services, MQTT'); }, 'mqtt')),
+    entry('home', 'Dashboard card', 'A ready-made card for your own Home Assistant dashboard', btn('Show card', () => { $('yText').value = cardText(); $('yCopy').textContent = 'Copy'; $('yaml').showModal(); }))]);
+}
 function fibreGauge(name, text) {
-  const v = parseFloat(text), has = Number.isFinite(v), [word, color] = !has ? ['–', 'var(--muted)'] : v < -27 ? ['Very weak', 'var(--bad)'] : v < -25 ? ['Weak', 'var(--warn)'] : ['Good', 'var(--good)'];
+  const v = parseFloat(text), has = Number.isFinite(v), [word, color] = fibreWord(v);
   const g = gauge(name, null), part = has ? Math.max(3, Math.min(100, (v + 30) / 20 * 100)) : 0, t = g.querySelector('text'), s = g.querySelector('svg'); s.setAttribute('aria-label', name + ' ' + (has ? text + ', ' + word : 'unknown'));
   if (part) s.insertBefore(svg('path', { d: 'M15 66A50 50 0 1 1 105 66', pathLength: 100, fill: 'none', stroke: color, 'stroke-width': 11, 'stroke-linecap': 'round', 'stroke-dasharray': part + ' 200' }), t);
   t.textContent = has ? v.toFixed(1) : '–'; t.setAttribute('fill', color); g.append(cls(el('span', has ? 'dBm · ' + word : ''), 'muted')); return g;
@@ -814,11 +863,15 @@ function go(v) {
   for (const k in menu) if (k === v) menu[k].setAttribute('aria-current', 'page'); else menu[k].removeAttribute('aria-current');
   $('title').textContent = PAGES.find(p => p[0] === v)[1]; if (S) paint();
 }
-$('brand').append(icon('wifi'), 'My Network');
-for (const [v, name, pic] of PAGES) { const b = menu[v] = btn('', () => go(v)); b.append(icon(pic), name); $('side').append(b); }
+$('brand').append(icon('wifi'), cls(el('span', 'My Network'), 'lab'));
+for (const [v, name, pic] of PAGES) { const b = menu[v] = btn('', () => go(v)); b.append(icon(pic), cls(el('span', name), 'lab')); b.title = name; $('side').append(b); }
+// The menu shows only its pictures until you point at it. You can also keep it open.
+let pinned = false; try { pinned = localStorage.getItem('menu') === '1'; } catch {}
+const pin = btn('', () => { pinned = !pinned; try { localStorage.setItem('menu', pinned ? '1' : ''); } catch {} setPin(); }); pin.id = 'pin'; $('side').append(pin);
+function setPin() { document.body.classList.toggle('pinned', pinned); pin.replaceChildren(icon('pin'), cls(el('span', pinned ? 'Hide by itself' : 'Keep menu open'), 'lab')); pin.title = pinned ? 'Hide by itself' : 'Keep menu open'; pin.setAttribute('aria-pressed', pinned); if (S) requestAnimationFrame(() => dispatchEvent(new Event('resize'))); } setPin();
 
 function paint() {
-  gather(); drawHeader(); drawRack(); drawGroups(); drawExtras(); drawControls(); drawRules(); drawPorts(); drawHealth(); drawDevices(); drawFlow(); drawWifi(); drawSpeed(); drawEvents(); drawRouters(); drawMonth(); drawHeal(); loadReport(); if (page === 'stats') drawReport();
+  gather(); drawHeader(); drawRack(); drawGroups(); drawExtras(); drawControls(); drawRules(); drawPorts(); drawHealth(); drawDevices(); drawFlow(); drawWifi(); drawSpeed(); drawEvents(); drawRouters(); drawMonth(); drawHeal(); drawFibre(); drawHa(); loadReport(); if (page === 'stats') drawReport();
   for (const k in ui) draw(k); if (opened) drawDetails(); if (shown) drawDevice();
 }
 function sync() {                                    // cards and lists follow the routers you added or removed
