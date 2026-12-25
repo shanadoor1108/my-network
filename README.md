@@ -16,7 +16,8 @@ See your home network in one panel, with **any router**. You can see which devic
 - Find out which device is using all the internet (Cudy and OpenWrt).
 - Get an alert when a new device joins your network.
 - Get an alert when the internet, a router or a camera goes offline.
-- Restart a router every week at a time you choose.
+- Restart a router every week at a time you choose, or when the internet stays down.
+- Get an alert before you reach your monthly data limit.
 - Turn Wi-Fi off at night and on again in the morning.
 - Pause the internet for the kids' devices (Cudy).
 - Check whether slow internet comes from your provider or from your Wi-Fi.
@@ -91,6 +92,12 @@ The app tries to find out by itself which router is behind which. If it gets thi
 
 ## The pages
 
+### Hide details
+
+Choose **Hide details** at the top of any page before you share a screenshot. It covers IP and MAC addresses, Wi-Fi names, the text of alerts, and router and device names. Group names stay visible.
+
+![Device list with the private details covered](images/hide-details.png)
+
 ### Network center
 
 Each port is one device and always keeps its place, like on a real network switch.
@@ -126,6 +133,7 @@ Click a name to open its settings:
 - Get an alert when it goes offline, or when it uses more data in a day than you allow.
 - Pause its internet, now or every night.
 - See its downloads for the last 14 days.
+- See its address, router, signal and how long it is connected.
 
 ![Settings of one device](images/device.png)
 
@@ -151,11 +159,15 @@ If an OpenWrt router receives your internet over Wi-Fi, that band is locked so y
 
 Choose what to do, the time and the days. For example, restart a router every Monday at 04:00, or turn Wi-Fi off at 23:30 and on at 06:30.
 
+**Restart when the internet is down** restarts a router if the internet stays down for 5 to 120 minutes. It is off until you turn it on, and it restarts at most twice a day and once an hour. The router needs a restart control, see [Controls](#controls).
+
 If you add a rule that turns Wi-Fi off, also add one that turns it back on. The app warns you if it is missing.
 
 ![List of automations with times and days](images/automation.png)
 
 ### Statistics
+
+**Data this month** shows how much of your internet plan you used. Enter your limit and the day your month starts, and you get an alert at 80% and at 100%. Only data used while the app was running can be counted.
 
 The devices that used the most data today, in the last 7 days or in the last 30 days, and daily totals for each router. Amounts per device are estimates, and need a Cudy or OpenWrt router.
 
@@ -163,7 +175,7 @@ The devices that used the most data today, in the last 7 days or in the last 30 
 
 ### Speed test
 
-Measures download, upload and response time, and keeps earlier results. The page also shows internet outages and, if your router gets its internet over Wi-Fi, how strong that link is.
+Measures download, upload and response time, and keeps earlier results. The page also shows your public IP address and country, internet outages and, if your router gets its internet over Wi-Fi, how strong that link is.
 
 A test runs every night at 03:30 until you change or turn it off. **One test can use up to 800 MB on a fast line**, so turn it off if your data is limited.
 
@@ -203,6 +215,16 @@ Use these on your own dashboards and in your own automations:
 | `sensor.my_network_devices_online` | Number of connected devices |
 | `sensor.my_network_response_time` | Internet response time |
 | `binary_sensor.my_network_internet` | Whether the internet works |
+| `sensor.my_network_data_this_month` | Data used this month |
+
+Each router also has its own sensors. Search for `my_network` in **Settings > Tools > States** to find them:
+
+| Sensor | Shows |
+|---|---|
+| `binary_sensor.my_network_ROUTER` | Whether the router is online |
+| `sensor.my_network_ROUTER_devices` | Number of connected devices |
+| `sensor.my_network_ROUTER_memory` | Memory used (OpenWrt) |
+| `sensor.my_network_ROUTER_fibre_signal` | Fibre signal (Netlink) |
 
 ## Updates
 
@@ -218,7 +240,7 @@ Before you **remove** the app, choose **Save backup** on the **Routers** page. R
 
 - Router passwords stay in the app's private folder in your Home Assistant. They are also part of Home Assistant backups, so keep those safe.
 - Your devices, history and passwords are not sent to anyone.
-- The app contacts the internet only to check the connection (1.1.1.1 and 8.8.8.8) and to run speed tests (Cloudflare).
+- The app contacts the internet only to check the connection (1.1.1.1 and 8.8.8.8) and to run speed tests and find your public IP (Cloudflare).
 - The app accepts only routers on your home network.
 - Netlink remembers a login by address, not by browser. While My Network is logged in, other programs on the same Home Assistant could also open the router's pages.
 - For the **Netlink** and **Any other router** types, the app sends a tiny packet to each address on your home network about every 45 seconds, to see who is there.

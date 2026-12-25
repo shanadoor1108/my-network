@@ -26,6 +26,14 @@ The router asks for a code at each login. Save the username and password once, a
 
 If Home Assistant has an integration for your router, its restart button and switches appear on the **Controls** page. If they don't, choose its device on the **Routers** page.
 
+## Restart when the internet is down
+
+On the **Automation** page, choose the router that is connected to the internet, and after how many minutes it restarts. It is off at first. It restarts at most twice a day and once an hour. The router needs a restart control: OpenWrt has one, and other routers get it from their Home Assistant integration.
+
+## Monthly data
+
+On the **Statistics** page, enter your limit in GB and the day your month starts. You get an alert at 80% and at 100%. Only data used while the app was running can be counted.
+
 ## Cudy controls
 
 Reading a Cudy works by itself. Its switches (Wi-Fi, LED, restart and more) come from the **Cudy Router** integration in HACS, version 1.3.51 or newer. To pause the internet of single devices, turn on client controls in that integration's options.
@@ -45,7 +53,7 @@ On the **Configuration** tab, enter your phone's notify name in `notify_service`
 
 ## Privacy
 
-Router passwords are stored in this app's private data folder in Home Assistant, and are part of Home Assistant backups. The app contacts the internet only to check the connection (1.1.1.1 and 8.8.8.8) and for the speed test (Cloudflare). A nightly speed test is on at first. You can turn it off on the **Speed test** page.
+Router passwords are stored in this app's private data folder in Home Assistant, and are part of Home Assistant backups. The app contacts the internet only to check the connection (1.1.1.1 and 8.8.8.8), and for the speed test and your public IP (Cloudflare). Before you share a screenshot, choose **Hide details** at the top. Group names stay visible. A nightly speed test is on at first. You can turn it off on the **Speed test** page.
 
 ## Before you update or remove it
 

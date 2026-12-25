@@ -1,8 +1,12 @@
 # Changelog
 
-## 0.6.0
+## 0.7.0
 
-- New router type: **Netlink fibre router**. Shows the fibre signal, total speed and data, internet status, LAN ports, and connected devices with their Wi-Fi signal
-- Netlink asks for a code when you log in. The app shows the code and you type it. You get an alert when the router wants a new one
-- Safer: an OpenWrt password is sent only after the router proves that it is an OpenWrt router
-- Works with any home router. **Find my router** fills in the address and type for you
+- **Public IP** on the Speed test page, with the country and the test server
+- **Hide details** button: covers addresses, Wi-Fi names, and router and device names, so you can share a screenshot
+- **Data this month** on the Statistics page, with a limit and alerts at 80% and 100%
+- **Restart when the internet is down** on the Automation page. Off until you turn it on, and at most twice a day
+- Alert when the fibre signal of a Netlink router gets weak, and a gauge for it on the Dashboard
+- Home Assistant sensors for each router: online, devices, memory and fibre signal
+- More details for each device: its router, signal and time connected
+- A single router now uses the full width of the Dashboard

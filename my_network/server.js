@@ -451,7 +451,7 @@ const KINDS = {
 };
 const open = k => router(k)?.kind === 'other';       // needs no login
 const plainAddress = a => String(a || '').trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
-const settings = load('settings.json', { devices: {}, events: [], jobs: [], outages: [], tests: [], paused: {}, extras: [], rules: [], auto: { on: HA, time: '03:30' }, weekly: { on: true } });
+const settings = load('settings.json', { devices: {}, events: [], jobs: [], outages: [], tests: [], paused: {}, extras: [], rules: [], auto: { on: HA, time: '03:30' }, weekly: { on: true }, month: { limit: 0, day: 1, router: '' }, heal: { on: false, router: '', wait: 10 } });
 // A copy made for someone else (shared.txt) starts empty.
 settings.routers ??= fs.existsSync(path.join(__dirname, 'shared.txt')) ? [] : [
   { id: 'cudy', kind: 'cudy', name: 'Cudy WR3000', address: plainAddress(HA ? OPT.cudy_address : process.env.CUDY || '192.168.10.1') },
@@ -763,6 +763,15 @@ const knock = target => new Promise(done => {
   const end = v => { c.destroy(); done(v); };
   c.setTimeout(3000, () => end(null)); c.on('error', () => end(null)); c.on('connect', () => end(Number(process.hrtime.bigint() - t) / 1e6));
 });
+// The address the internet sees, from the speed test server. Asked every 30 minutes and after an outage.
+const pub = { t: 0, ip: '', country: '', server: '' };
+async function askPublic() {
+  if (Date.now() - pub.t < (pub.ip ? 1800000 : 300000)) return; pub.t = Date.now();
+  try {
+    const r = await fetch(SPEED + '/cdn-cgi/trace', { signal: AbortSignal.timeout(8000) }), t = r.ok ? (await r.text()).slice(0, 2000) : '', get = n => (new RegExp('^' + n + '=(.*)$', 'm').exec(t) || [])[1] || '';
+    const ip = get('ip').trim(); Object.assign(pub, net.isIP(ip) ? { ip, country: /^[A-Z]{2}$/.test(get('loc')) ? get('loc') : '', server: /^[A-Z]{3}$/.test(get('colo')) ? get('colo') : '' } : { ip: '', country: '', server: '' });
+  } catch { pub.ip = pub.country = pub.server = ''; }
+}
 let misses = 0, lastCheck = 0;
 async function checkInternet() {
   const all = await Promise.all(TARGETS.map(knock)), good = all.filter(x => x != null), now = Date.now();
@@ -772,7 +781,7 @@ async function checkInternet() {
   quality.points.push({ t: now, ms: good.length ? Math.round(Math.min(...good) * 10) / 10 : null, lost: all.length - good.length, sent: all.length });
   quality.points = quality.points.filter(p => now - p.t < 7200000);
   if (good.length) {
-    misses = 0; quality.online = true; const o = settings.outages[0];
+    if (quality.online === false) pub.t = 0; misses = 0; quality.online = true; askPublic(); const o = settings.outages[0];
     if (o && !o.to) { o.to = now; alertUser('internet', 'Internet is back', `It was down from ${clock(o.from)} to ${clock(now)}.`); }
   } else if (++misses >= 2 && quality.online !== false) {
     quality.online = false;
@@ -781,7 +790,34 @@ async function checkInternet() {
   }
 }
 
+// ---------- data this month ----------
+function months(now = new Date()) {
+  const m = settings.month, start = new Date(now.getFullYear(), now.getMonth() - (now.getDate() < m.day ? 1 : 0), m.day, 12), from = dayOf(start), days = Object.keys(usage.days).filter(d => d >= from).sort(), all = {};
+  for (const r of settings.routers) { const o = all[r.id] = { down: 0, up: 0 }; for (const d of days) { const x = usage.days[d][r.id]; if (x) { o.down += x.down; o.up += x.up; } } }
+  // By itself: the router with the most data, because the one on the internet side carries everything.
+  const id = router(m.router) ? m.router : Object.keys(all).sort((a, b) => all[b].down + all[b].up - all[a].down - all[a].up)[0];
+  return { from, since: days[0] || '', id: id || '', ...(all[id] || { down: 0, up: 0 }) };
+}
+function checkMonth() {
+  const m = settings.month; if (!(m.limit > 0)) return; const x = months(), part = (x.down + x.up) / (m.limit * 1e9), level = part >= 1 ? 100 : part >= .8 ? 80 : 0, key = x.from + '/' + m.limit;
+  if (!level || (m.toldFor === key && m.told >= level)) return; m.toldFor = key; m.told = level;
+  alertUser('limit', level === 100 ? 'Monthly data limit reached' : '80% of your monthly data is used', ((x.down + x.up) / 1e9).toFixed(1) + ' of ' + m.limit + ' GB since ' + x.from + '.');
+}
+// ---------- restart after a long outage ----------
+// Off until you turn it on. At most twice a day and once an hour, so it can't keep restarting.
+let downSince = 0;
+async function heal(now = Date.now()) {
+  if (quality.online !== false) { downSince = 0; return; } downSince ||= now;
+  const x = settings.heal, r = router(x.router), quick = !!process.env.POLL; if (!x.on || !r || now - downSince < x.wait * (quick ? 100 : 60000)) return;
+  if (x.day !== dayOf(now)) { x.day = dayOf(now); x.count = 0; }
+  if (x.count >= 2 || now - (x.last || 0) < (quick ? 1500 : 3600000)) return;
+  x.count++; x.last = now; if (!saveSettings()) return;      // noted first, so a crash can't repeat it
+  try { await control({ action: 'reboot', router: r.id }, () => true, true); alertUser('rule', clean(r.name) + ' restarted by itself', 'The internet was down for ' + x.wait + ' minutes. Restart ' + x.count + ' of 2 today.'); }
+  catch (e) { alertUser('rule', 'Could not restart ' + clean(r.name), 'The internet is down. ' + (e instanceof Refused ? e.message : 'The router or Home Assistant did not answer.')); }
+}
+
 // ---------- timers, schedules and device alerts ----------
+const lowFibre = {};                               // router -> weak readings in a row
 const minutes = s => { const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(s || ''); return m ? +m[1] * 60 + +m[2] : null; };
 function inside(s, d = new Date()) { const a = minutes(s.from), b = minutes(s.to), n = d.getHours() * 60 + d.getMinutes(); return a < b ? n >= a && n < b : n >= a || n < b; }
 const told = {};                                   // alerts already given
@@ -803,6 +839,12 @@ async function checkRest() {
     const weak = last.every(p => p[1] < -75), fine = last.every(p => p[1] >= -72);
     once('link-' + r.id, weak || (!!told['link-' + r.id] && !fine), () => alertUser('router', 'Weak internet Wi-Fi link', clean(r.name) + ' receives your internet at ' + last[1][1] + ' dBm. Moving it may help.'), () => alertUser('router', 'Internet Wi-Fi link is better', clean(r.name) + ': ' + last[1][1] + ' dBm.'));
   }
+  for (const r of settings.routers) {
+    const a = active[r.id], v = a?.data && !a.error ? parseFloat(a.data.fibre) : NaN; if (!Number.isFinite(v)) continue;
+    lowFibre[r.id] = v < -26 ? (lowFibre[r.id] || 0) + 1 : v >= -25 ? 0 : lowFibre[r.id] || 0;
+    once('fibre-' + r.id, lowFibre[r.id] >= 3, () => alertUser('router', 'Weak fibre signal', clean(r.name) + ' receives ' + v + ' dBm. Check that the fibre cable is not bent or loose. If it stays weak, call your provider.'), () => alertUser('router', 'Fibre signal is good again', clean(r.name) + ': ' + v + ' dBm.'));
+  }
+  checkMonth(); await heal();
   weekly(); runRules();
   if (!HA) return;
   await findControls();
@@ -876,6 +918,7 @@ async function nightly(d = new Date()) {
   n.last = dayOf(d); saveSettings(); const before = settings.tests.slice(0, 10).map(x => x.down).sort((a, b) => a - b); await speedTest();
   if (test.phase === 'done' && before.length >= 5 && test.down < before[before.length >> 1] * .6) alertUser('speed', 'Internet is slower than usual', `${(test.down / 1e6).toFixed(0)} Mbps now, usually about ${(before[before.length >> 1] / 1e6).toFixed(0)} Mbps.`);
 }
+const sentFor = new Set();                         // sensors a router really has
 async function sendSensors() {
   const s = view(null), top = root(s), d = top && s.status[top.id], online = Object.values(s.status).flatMap(x => x.state === 'ok' ? x.devices.map(y => y.mac) : []);
   const set = (id, state, name, a = {}) => ha('/states/' + id, { state: String(state), attributes: { friendly_name: 'My Network ' + name, ...a } });
@@ -885,6 +928,16 @@ async function sendSensors() {
     await set('sensor.my_network_download_today', (d.today.down / 1e9).toFixed(2), 'download today', total); await set('sensor.my_network_upload_today', (d.today.up / 1e9).toFixed(2), 'upload today', total);
   }
   await set('sensor.my_network_devices_online', new Set(online).size, 'devices online', { state_class: 'measurement', icon: 'mdi:devices' });
+  const month = months(); if (month.since) await set('sensor.my_network_data_this_month', ((month.down + month.up) / 1e9).toFixed(2), 'data this month', total);
+  // One set for each router. The id stays the same when you rename the router.
+  for (const r of s.routers) {
+    const x = s.status[r.id], good = x.state === 'ok', id = 'my_network_' + r.id, name = clean(r.name), num = { state_class: 'measurement' };
+    await set('binary_sensor.' + id, good ? 'on' : x.state === 'error' ? 'off' : 'unknown', name, { device_class: 'connectivity' });
+    const one = async (key, value, label, a) => { const k = r.id + key; if (value != null && Number.isFinite(+value)) sentFor.add(k); if (sentFor.has(k)) await set('sensor.' + id + '_' + key, value != null && Number.isFinite(+value) ? +value : 'unavailable', name + ' ' + label, { ...num, ...a }); };
+    await one('devices', good ? x.devices.length : null, 'devices', { icon: 'mdi:devices' });
+    await one('memory', good ? x.memory : null, 'memory', { unit_of_measurement: '%', icon: 'mdi:memory' });
+    await one('fibre_signal', good && x.fibre ? parseFloat(x.fibre) : null, 'fibre signal', { unit_of_measurement: 'dBm', device_class: 'signal_strength' });
+  }
   const ms = quality.points.at(-1)?.ms;
   if (ms != null) await set('sensor.my_network_response_time', ms, 'response time', { unit_of_measurement: 'ms', device_class: 'duration', state_class: 'measurement' });
   if (quality.online != null) await set('binary_sensor.my_network_internet', quality.online ? 'on' : 'off', 'internet', { device_class: 'connectivity' });
@@ -931,7 +984,7 @@ async function speedTest() {
     test = { ...test, phase: 'down', ping: mid, jitter }; const down = await measure('down');
     test = { ...test, phase: 'up', down: down.speed, now: 0, done: 0 }; const up = await measure('up');
     const r = { t: Date.now(), ping: mid, jitter, down: down.speed, up: up.speed, bytes: down.bytes + up.bytes };
-    settings.tests.unshift(r); settings.tests.length = Math.min(settings.tests.length, 50); saveSettings(); test = { phase: 'done', ...r };
+    settings.tests.unshift(r); settings.tests.length = Math.min(settings.tests.length, 50); saveSettings(); test = { phase: 'done', ...r }; pub.t = 0; askPublic();
   } catch (e) { console.error('Speed test:', e.message); test = { phase: 'failed', message: /answered (403|429)/.test(e.message) ? 'The test server asks to wait. Try again in a few minutes.' : 'The test server could not be reached.' }; }
 }
 
@@ -940,7 +993,8 @@ const root = v => v.routers.find(r => !r.parent && v.routers.some(x => x.parent 
 function view(mine) {                              // mine = null: everything
   const status = {}, online = new Set(), now = Date.now();
   const extra = d => { const o = Object.hasOwn(settings.devices, d.mac) ? settings.devices[d.mac] : {}, k = known(d.mac), c = Object.hasOwn(found.clients, d.mac) ? found.clients[d.mac] : null;
-    return { ...d, given: o.name || '', type: o.type || '', trusted: !!o.trusted, watch: !!o.watch, limit: o.limit || 0, group: o.group || '', via: o.via || '', sched: o.sched || null, isNew: !!k?.isNew && !o.trusted, first: k?.first, today: today(d.mac), paused: usable(c) ? c.state === 'off' : null }; };
+    const seenOn = d.time === '' ? usage.on?.[d.mac]?.at(-1) : null;
+    return { ...d, ...(seenOn && { time: Math.round((now - seenOn[0]) / 1000) }), given: o.name || '', type: o.type || '', trusted: !!o.trusted, watch: !!o.watch, limit: o.limit || 0, group: o.group || '', via: o.via || '', sched: o.sched || null, isNew: !!k?.isNew && !o.trusted, first: k?.first, today: today(d.mac), paused: usable(c) ? c.state === 'off' : null }; };
   const routers = settings.routers.map(r => {
     const a = active[r.id], box = r.kind !== 'openwrt' ? boxOf(r) : null, g = a?.data?.gateway;
     return { id: r.id, kind: r.kind, name: r.name, address: r.address, prefix: r.prefix || '', user: KINDS[r.kind].user,
@@ -957,7 +1011,7 @@ function view(mine) {                              // mine = null: everything
   }
   const any = !mine || mine.size > 0 || settings.routers.some(r => r.kind === 'other');
   // Offline = seen before, but not connected now. Only judged when its router can be read.
-  return { ha: HA, canSave, now, zone: clock(now), routers, status, test, jobs: settings.jobs, controlError: HA ? found.error : '', extras: settings.extras, auto: settings.auto, weekly: settings.weekly, rules: settings.rules,
+  return { ha: HA, canSave, now, zone: clock(now), routers, status, test, jobs: settings.jobs, controlError: HA ? found.error : '', extras: settings.extras, auto: settings.auto, weekly: settings.weekly, rules: settings.rules, month: any ? { ...months(), limit: settings.month.limit, day: settings.month.day, router: settings.month.router } : null, heal: { on: settings.heal.on, router: settings.heal.router, wait: settings.heal.wait }, pub: any ? { ip: pub.ip, country: pub.country, server: pub.server } : null,
     links: any ? Object.fromEntries(settings.routers.filter(r => usage.link?.[r.id]).map(r => [r.id, usage.link[r.id].slice(-288)])) : {},
     boxes: HA ? Object.entries(found.boxes).map(([id, b]) => ({ id, name: b.name || id })) : [], choices: HA ? found.choices : [], tests: settings.tests.slice(0, 20),
     offline: Object.entries(usage.known).filter(([mac, x]) => status[x.router]?.state === 'ok' && !online.has(mac)).map(([mac, x]) => extra({ ...x, mac })),
@@ -1002,13 +1056,20 @@ function changeExtras(b) {
   for (const o of [...Object.values(settings.devices), ...settings.extras]) if (o.via === x.id) o.via = settings.extras.includes(o) || !router(x.via) ? x.via : '';
   settings.extras = settings.extras.filter(e => e !== x); saveSettings(); return {};
 }
+function monthBody(m) {
+  const limit = Number(m.limit || 0), day = Number(m.day || 1); if (!(limit >= 0 && limit <= 1000000)) throw new Refused('Enter the limit in GB.'); if (!Number.isInteger(day) || day < 1 || day > 28) throw new Refused('Choose a day from 1 to 28.');
+  return { limit, day, router: router(m.router) ? m.router : '' };
+}
+function healBody(x) { const wait = Number(x.wait); if (!Number.isInteger(wait) || wait < 5 || wait > 120) throw new Refused('Choose 5 to 120 minutes.'); return { on: !!x.on, router: router(x.router) ? x.router : '', wait }; }
 function changeSettings(b) {
   if (b.auto) { if (minutes(b.auto.time) == null) throw new Refused('Enter a time for the nightly test.'); settings.auto = { ...settings.auto, on: !!b.auto.on, time: b.auto.time }; }
   if (b.weekly) settings.weekly = { ...settings.weekly, on: !!b.weekly.on };
+  if (b.month) settings.month = { ...settings.month, ...monthBody(b.month) };
+  if (b.heal) { const x = healBody(b.heal); if (x.on && !router(x.router)) throw new Refused('Choose a router.'); settings.heal = { ...settings.heal, ...x }; }
   saveSettings();
 }
 // ---------- backup: names, settings and history, never logins ----------
-const backup = () => ({ app: 'my-network', version: 1, saved: new Date().toISOString(), settings: { routers: settings.routers, devices: settings.devices, extras: settings.extras, auto: settings.auto, weekly: settings.weekly, rules: settings.rules, outages: settings.outages, tests: settings.tests }, usage: { days: usage.days, known: usage.known } });
+const backup = () => ({ app: 'my-network', version: 1, saved: new Date().toISOString(), settings: { routers: settings.routers, devices: settings.devices, extras: settings.extras, auto: settings.auto, weekly: settings.weekly, month: { limit: settings.month.limit, day: settings.month.day, router: settings.month.router }, heal: { on: settings.heal.on, router: settings.heal.router, wait: settings.heal.wait }, rules: settings.rules, outages: settings.outages, tests: settings.tests }, usage: { days: usage.days, known: usage.known } });
 function restore(b) {
   const s = b.settings, u = b.usage, obj = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {}, arr = x => Array.isArray(x) ? x : [], num = x => Number.isFinite(x) && x >= 0 ? x : 0, idOk = x => /^(cudy|tplink|(cudy|openwrt|other|netlink)_[0-9a-f]{8})$/.test(x);
   if (b.app !== 'my-network' || !s || !u) throw new Refused('This is not a My Network backup.');
@@ -1024,6 +1085,7 @@ function restore(b) {
   store('logins.json', logins);
   Object.assign(settings, { routers, devices, extras, outages: arr(s.outages).slice(0, 100).filter(o => num(o?.from)).map(o => ({ from: o.from, to: num(o.to) || o.from })), tests: arr(s.tests).slice(0, 50).filter(x => num(x?.t)).map(x => Object.fromEntries(['t', 'ping', 'jitter', 'down', 'up', 'bytes'].map(k => [k, num(x[k])]))) });
   if (minutes(s.auto?.time) != null) settings.auto = { on: !!s.auto.on, time: s.auto.time }; if (s.weekly) settings.weekly = { on: !!s.weekly.on };
+  try { if (s.month) settings.month = monthBody(s.month); } catch {} try { if (s.heal) { const x = healBody(s.heal); settings.heal = { ...settings.heal, ...x, on: x.on && !!x.router }; } } catch {}
   settings.rules = []; for (const x of arr(s.rules).slice(0, 40)) try { settings.rules.push(setRule(x)); } catch {}
   optionAddress(); Object.assign(usage, { days, known: seen }); dirty = true; save(); saveSettings(); for (const r of settings.routers) if (HA || open(r.id)) connect(r.id);
   return { message: `Restored ${routers.length} routers and ${Object.keys(devices).length} device settings.` };
@@ -1048,6 +1110,7 @@ function changeRouters(b) {
     const s = active[r.id]?.s; drop(r.id); clearTimeout(retry[r.id]); delete logins[r.id]; delete savedBad[r.id]; store('logins.json', logins);
     if (s) KINDS[r.kind].logout(s).catch(() => {});
     settings.routers = settings.routers.filter(x => x !== r); for (const [mac, x] of Object.entries(usage.known)) if (x.router === r.id) delete usage.known[mac];
+    if (settings.heal.router === r.id) Object.assign(settings.heal, { on: false, router: '' }); if (settings.month.router === r.id) settings.month.router = '';
     settings.rules = settings.rules.filter(x => x.body.router !== r.id); if (usage.baseline) delete usage.baseline[r.id]; dirty = true; saveSettings(); return {};
   }
   throw new Refused('Bad request.');
