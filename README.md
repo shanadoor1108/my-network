@@ -8,13 +8,20 @@ See your home network in one panel, with **any router**. You can see which devic
 
 *All pictures on this page show example devices and example numbers.*
 
-**On this page:** [What is new](#what-is-new-in-090) · [What you can use it for](#what-you-can-use-it-for) · [Which routers work](#which-routers-work) · [What you need](#what-you-need) · [Install](#install) · [First setup](#first-setup) · [The pages](#the-pages) · [Common jobs](#common-jobs-step-by-step) · [Phone alerts](#phone-alerts) · [Sensors](#sensors-for-home-assistant) · [Updates](#updates) · [Privacy](#privacy-and-safety) · [Problems and answers](#problems-and-answers)
+**On this page:** [What is new](#what-is-new) · [What you can use it for](#what-you-can-use-it-for) · [Which routers work](#which-routers-work) · [What you need](#what-you-need) · [Install](#install) · [First setup](#first-setup) · [The pages](#the-pages) · [Common jobs](#common-jobs-step-by-step) · [Phone alerts](#phone-alerts) · [Sensors](#sensors-for-home-assistant) · [Updates](#updates) · [Privacy](#privacy-and-safety) · [Problems and answers](#problems-and-answers)
 
-## What is new in 0.9.0
+## What is new
+
+**Version 0.9.1**
 
 ![The fibre and LAN sockets of a Netlink with their lights](images/sockets.png)
 
-- **Real sockets** of each router, with a blue and an orange light, cable speed and data.
+- **Three lights on everything that is connected:** green for connected, blue for download and orange for upload.
+- **Netlink:** the lights of each Wi-Fi device blink with its real activity.
+
+**Version 0.9.0**
+
+- **Real sockets** of each router, with blinking lights, cable speed and data.
 - **Red fibre light** for Netlink. It blinks while the fibre is connected.
 - **Block any device** from the panel, now or every night. See [what your router needs](#block-a-device).
 - **Netlink controls:** restart, and Wi-Fi on and off for each band.
@@ -45,8 +52,9 @@ See your home network in one panel, with **any router**. You can see which devic
 | Internet status, outages and speed test | Yes | Yes | Yes | Yes |
 | Total speed and data | If UPnP is on | Yes | Yes | Yes |
 | Fibre signal | No | No | No | Yes |
-| Real sockets with two lights each | No | Which devices are on cable | Yes | Yes, and the fibre |
+| Real sockets with their lights | No | Which devices are on cable | Yes | Yes, and the fibre |
 | Speed and data of each device | No | Yes | Wi-Fi devices | No |
+| Blinking lights for each device | Green only | Yes | Wi-Fi devices | Wi-Fi devices |
 | Wi-Fi networks and signal | No | Yes | Yes | Yes |
 | Restart, switches and automations | With a Home Assistant integration | With the Cudy Router integration | Yes | Yes |
 | Block a device | With some integrations | With the Cudy Router integration | If it is your main router | Yes |
@@ -152,7 +160,7 @@ Choose **Hide details** at the top of any page before you share a screenshot. It
 
 ### Network center
 
-At the top of each router are its real sockets, with two lights each: which one has a cable, how fast it is and how much data goes through. On a Netlink, the **red light** is the fibre. It blinks while the fibre is connected and goes dark when the signal is lost.
+At the top of each router are its real sockets with their lights: which one has a cable, how fast it is and how much data goes through. On a Netlink, the **red light** is the fibre. It blinks while the fibre is connected and goes dark when the signal is lost.
 
 A Cudy tells which devices are on cable, but not which socket they use. If the number of sockets is wrong, change it on the **Routers** page. Routers of other brands don't share their sockets.
 
@@ -160,12 +168,17 @@ Below the sockets, each box is one device and always keeps its place.
 
 | Light | Meaning |
 |---|---|
+| **Green** | Connected |
 | **Blue** | Download |
 | **Orange** | Upload |
 | **Faster blinking** | More data |
 | **Red** | The fibre is connected (Netlink) |
-| **Green** | Connected, but the router does not tell its speed |
-| **Dark** | Offline, or no cable |
+| **All dark** | Offline, or no cable |
+
+The lights show real traffic. If only the green light is on, the device is connected but quiet, or the router doesn't tell what it is doing:
+
+- **Netlink** counts the traffic of Wi-Fi devices, but not of single devices on a cable. It tells how busy a device is, not its speed.
+- **Other brands** don't share the traffic of single devices.
 
 Choose **Enlarge** to show only the network center on the whole screen.
 

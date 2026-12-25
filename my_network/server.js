@@ -503,6 +503,18 @@ async function hguAudit(s) {
     low: flag(level, /filterLevel\s*=\s*0/), dosOff: flag(dos, /dosEnble\s*=\s*false/), upnp: picked(upnp, 'daemon'), dmz: picked(dmz, 'dmzcap'),
     forwards: nat && hguFilter(nat).rules.map(r => Object.fromEntries(r.kv)).filter(x => +x.enable === 1).map(x => ({ name: String(x.svrName || ''), port: x.wanStartPort === x.wanEndPort ? String(x.wanStartPort) : x.wanStartPort + '-' + x.wanEndPort, to: String(x.serverIp || '') })) };
 }
+// How busy each Wi-Fi device is. The Netlink counts packets for each one, not bytes, so this is a level from 0 to 3 and never a speed.
+const busy = (n, sec) => { const v = n / sec; return v >= 100 ? 3 : v >= 10 ? 2 : v >= .3 ? 1 : 0; };
+async function hguActivity(s) {
+  const out = new Map(), t = Date.now(); if (t < (s.noCount || 0)) return out; const now = new Map();
+  try {
+    for (const n of s.mid.nets) if (n.on) for (const [row] of (await hguPage(s, 'admin/wlstatbl.asp?wlan_idx=' + n.i, /Tx Packets/i)).matchAll(/<tr class="tbl_body">[\s\S]*?<\/tr>/g)) {
+      const c = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(m => text(m[1])), mac = upMac(c[0]); if (mac && /^\d+$/.test(c[1]) && /^\d+$/.test(c[2])) now.set(mac, { t: Date.now(), tx: +c[1], rx: +c[2] });
+    }
+  } catch { s.noCount = t + 600000; s.packs = null; return out; }      // this model has no such page, or the login ended: the next page tells
+  for (const [mac, x] of now) { const l = s.packs?.get(mac), sec = l && (x.t - l.t) / 1000; out.set(mac, l && sec > 0 && x.tx >= l.tx && x.rx >= l.rx ? { down: busy(x.tx - l.tx, sec), up: busy(x.rx - l.rx, sec) } : { down: 0, up: 0 }); }
+  s.packs = now; return out;
+}
 async function hguStatus(s) {
   const [ip] = router(s.k).address.split(':'), t = Date.now();
   // One page at a time, to go easy on the router. Only status pages are read.
@@ -513,6 +525,7 @@ async function hguStatus(s) {
     const wifi = new Map(); for (const [row] of wl.matchAll(/<tr class="tbl_body">[\s\S]*?<\/tr>/g)) { const c = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(m => text(m[1])), mac = upMac(c[0]); if (mac && /^-?\d+$/.test(c[4])) wifi.set(mac, +c[4]); }
     s.mid = { t, wifi, nets: hguNets(wl) };
   }
+  const active = await hguActivity(s);
   const ports = items(lan, 'ethers'), leases = new Map(items(lan, 'clts').map(c => [upMac(c.macAddr), { ip: c.ipAddr, name: /^(wlan|eth|br|usb)\d*$|^unknown$/i.test(c.devname) ? '' : c.devname }])), link = [...lan.matchAll(/(Port_\d+)\s*(?:<[^>]*>\s*)+(\w+)\s*(?:<[^>]*>\s*)+(\d+\s*M)?/g)].map(m => [m[1].replace('_', ' '), m[2] === 'up' ? 'Connected' + (m[3] ? ', ' + m[3].replace(/\s*M$/, ' Mbps') : '') : 'No cable']);
   const jacks = [{ name: 'Fibre', kind: 'fibre', on: /^registered/i.test(pon['Connect state'] || ''), speed: null, down: null, up: null }, ...link.map(([name, state]) => { const p = ports.find(x => x.ifname.replace('_', ' ') === name), on = state !== 'No cable', v = portRate(s, name, +p?.rx_bytes, +p?.tx_bytes); return { name: name.replace('Port', 'LAN'), kind: 'lan', on, speed: parseInt(/(\d+) Mbps/.exec(state)?.[1]) || null, down: on ? v.tx : 0, up: on ? v.rx : 0 }; })];
   if (!s.slow || t - s.slow.t > 60000) s.slow = { t, info: cells(await hguPage(s, 'status_device_basic_info.asp', /Firmware Version/i)), wan: items(await hguPage(s, 'status_net_connet_info.asp', /WAN Status/i), 'links') };
@@ -533,7 +546,7 @@ async function hguStatus(s) {
       { title: 'Internet', items: [['Status', net.strStatus], ['Type', net.protocol], ['Address', net.ipAddr], ['DNS', [net.dns1, net.dns2].filter(Boolean).join(', ')]] },
       { title: 'LAN ports', items: link }, { title: 'Data since the router started', items: ports.flatMap(p => [[p.ifname.replace('_', ' ') + ' sent', gb(+p.tx_bytes)], [p.ifname.replace('_', ' ') + ' received', gb(+p.rx_bytes)]]) }]
       .map(g => ({ ...g, items: g.items.filter(i => i[1]) })).filter(g => g.items.length),
-    devices: [...macs].map(mac => { const l = leases.get(mac), x = s.seen.get(mac); return { name: names.get(mac) || l?.name || x?.name || '', ip: x?.ip || l?.ip || '', mac, link: wifi.has(mac) ? 'Wi-Fi' : 'Home network', signal: wifi.has(mac) ? wifi.get(mac) + ' dBm' : '', time: '', up: null, down: null, ms: 0 }; }) };
+    devices: [...macs].map(mac => { const l = leases.get(mac), x = s.seen.get(mac); return { name: names.get(mac) || l?.name || x?.name || '', ip: x?.ip || l?.ip || '', mac, link: wifi.has(mac) ? 'Wi-Fi' : 'Home network', signal: wifi.has(mac) ? wifi.get(mac) + ' dBm' : '', time: '', up: null, down: null, ms: 0, ...(active.has(mac) && { act: active.get(mac) }) }; }) };
 }
 
 // Finds the router this computer uses, and which type it is.

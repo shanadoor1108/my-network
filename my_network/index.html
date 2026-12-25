@@ -58,10 +58,10 @@
   td .icon { color:var(--accent); }
   .link { border:0; padding:2px 0; font-weight:600; border-radius:4px; } .link:hover { text-decoration:underline; }
   .bars { width:20px; height:16px; flex:none; } .bars rect { fill:var(--line); } .bars .on { fill:currentColor; }
-  /* Two lights per device, like a LAN port: blue is download, orange is upload. Kept under 3 flashes a second. */
+  /* Three lights, like a LAN port: blue is download, green is connected, orange is upload. Kept under 3 flashes a second. */
   .leds { display:inline-flex; gap:3px; flex:none; }
   .led { width:11px; height:8px; border-radius:2px; background:var(--c); opacity:.28; }
-  .led.off { background:var(--line); opacity:1; } .led.here { background:var(--good); opacity:.9; }
+  .led.off { background:var(--line); opacity:1; } .led.here { background:#4be08d; opacity:1; box-shadow:0 0 6px #4be08d; }
   .led.slow, .led.mid, .led.fast { opacity:1; box-shadow:0 0 6px var(--c); }
   /* Uneven flashes, like real network lights. Never more than 3 in a second. */
   .led.slow { animation:l1 2.4s steps(1) infinite; } .led.mid { animation:l2 1.6s steps(1) infinite; } .led.fast { animation:l3 1.2s steps(1) infinite; }
@@ -77,7 +77,7 @@
   .lamps { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:.72rem; color:var(--muted); } .lamps span { display:inline-flex; align-items:center; gap:6px; } .lamps i { width:8px; height:8px; border-radius:50%; background:var(--off); } .lamps .on i { background:#4be08d; box-shadow:0 0 7px #4be08d; } .lamps .wrong i { background:var(--bad); box-shadow:0 0 7px var(--bad); }
   .sockets { display:grid; grid-template-columns:repeat(auto-fill,minmax(112px,1fr)); gap:8px; align-content:start; }
   .port { display:block; width:100%; text-align:center; background:#121215; border:1px solid #333339; border-radius:7px; padding:7px 6px 6px; white-space:normal; min-width:0; }
-  .port:hover { border-color:var(--accent); } .port .leds { display:flex; justify-content:space-between; padding:0 2px; } .port .led { width:22px; height:7px; }
+  .port:hover { border-color:var(--accent); } .port .leds { display:flex; justify-content:space-between; padding:0 2px; } .port .led { width:20px; height:7px; }
   .port .jack { display:grid; place-items:center; height:38px; margin:5px auto 6px; width:52px; background:#050506; border:1px solid #3d3d45; border-radius:4px 4px 7px 7px; color:var(--accent); } .port .jack .icon { width:22px; height:22px; }
   .port.live .jack { border-color:var(--glow); box-shadow:0 0 10px -1px var(--glow); }
   .port b, .port span.s { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.3; } .port b { font-size:.8rem; font-weight:600; } .port span.s { font-size:.72rem; color:var(--muted); font-variant-numeric:tabular-nums; }
@@ -129,7 +129,7 @@
   .node .t { min-width:0; flex:1; } .node b, .node .s { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.25; } .node b { font-size:.88rem; font-weight:600; } .node .s { font-size:.76rem; color:var(--muted); font-variant-numeric:tabular-nums; }
   .node .rank { font-size:.8rem; font-weight:700; color:var(--accent); min-width:25px; }
   .bandName { position:absolute; left:12px; margin:0; padding:0 8px 0 0; background:var(--card); color:var(--muted); font-size:.82rem; font-weight:600; z-index:1; }
-  .node.leaf .leds, .node.tall .leds { position:absolute; right:10px; top:10px; } .node.leaf b { padding-right:36px; } .node.tall { display:block; padding:7px 9px; } .node.tall .icon { width:18px; height:18px; display:block; margin-bottom:3px; } .node.tall b { font-size:.8rem; }
+  .node.leaf .leds, .node.tall .leds { position:absolute; right:10px; top:10px; } .node.leaf b { padding-right:50px; } .node.tall { display:block; padding:7px 9px; } .node.tall .icon { width:18px; height:18px; display:block; margin-bottom:3px; } .node.tall b { font-size:.8rem; }
   .wire { fill:none; stroke:var(--line); } .flow { fill:none; stroke-linecap:round; stroke-dasharray:4 12; }
   .flow.in { stroke:var(--down); animation:flow var(--s) linear infinite; } .flow.out { stroke:var(--up); animation:flow var(--s) linear infinite reverse; }
   @keyframes flow { from { stroke-dashoffset:16; } to { stroke-dashoffset:0; } }
@@ -161,7 +161,7 @@
     <div class="end"><p class="muted" id="updated" role="status">Loading…</p><button type="button" id="fullPage">Full screen</button><button type="button" id="hide" aria-pressed="false" title="Covers addresses, Wi-Fi names and device names, so you can share a screenshot">Hide details</button></div>
   </header>
   <section class="card wide" data-page="home rack" id="rackCard">
-    <div class="top"><div><h2>Network center</h2><p class="muted">Each box is one device and keeps its place. Above them are the real sockets of the router, if it reports them. <span class="row" style="display:inline-flex;gap:4px 12px"><span><i class="key" style="background:var(--down)"></i>Download</span><span><i class="key" style="background:var(--up)"></i>Upload</span><span>Faster blinking: more data</span><span id="green" hidden>Green: connected, speed not known</span><span>Red: fibre</span><span>Dark: offline</span></span></p></div><div class="row"><button type="button" id="addHere">Add router</button><button type="button" id="full">Enlarge</button></div></div>
+    <div class="top"><div><h2>Network center</h2><p class="muted">Each box is one device and keeps its place. Above them are the real sockets of the router, if it reports them. <span class="row" style="display:inline-flex;gap:4px 12px"><span><i class="key" style="background:var(--down)"></i>Download</span><span><i class="key" style="background:var(--up)"></i>Upload</span><span>Faster blinking: more data</span><span><i class="key" style="background:#4be08d"></i>Connected</span><span>Red: fibre</span><span>Dark: offline</span></span></p></div><div class="row"><button type="button" id="addHere">Add router</button><button type="button" id="full">Enlarge</button></div></div>
     <div class="rack" id="rack"></div>
   </section>
   <section class="card" data-page="home"><div class="top"><h2>Connections</h2></div><div class="ports" id="ports"></div></section>
@@ -177,7 +177,7 @@
     <form id="extra" class="row"><input id="xName" maxlength="40" required placeholder="Living room switch" aria-label="Name"><select id="xType" aria-label="Type"><option value="switch">Switch</option><option value="extender">Wi-Fi extender</option></select><select id="xVia" aria-label="Connected to"></select><button class="main">Add</button></form><ul class="nets" id="extras"></ul></section>
   <section class="card wide" data-page="devices"><div class="top"><div><h2>Groups</h2><p class="muted" id="gNote"></p></div></div><ul class="nets" id="groups"></ul></section>
   <section class="card wide" data-page="home devices">
-    <div class="top"><div><h2 id="devTitle">Devices</h2><p class="muted">Blue light: download. Orange light: upload. Faster blinking means more data. Click a name for its settings.</p></div><div class="row">
+    <div class="top"><div><h2 id="devTitle">Devices</h2><p class="muted">Green light: connected. Blue: download. Orange: upload. Faster blinking means more data. Click a name for its settings.</p></div><div class="row">
       <select id="status" aria-label="Connected or offline"><option value="">Connected and offline</option><option value="on">Connected only</option><option value="off">Offline only</option><option value="new">New devices</option></select>
       <input id="find" type="search" placeholder="Find a name or address" aria-label="Find a device">
       <select id="kind" aria-label="Connection type"><option value="">Wired and Wi-Fi</option><option value="wired">Wired only</option><option value="wifi">Wi-Fi only</option></select>
@@ -299,11 +299,12 @@ const dayName = d => new Date(d + 'T00:00').toLocaleDateString([], { weekday: 's
 // Lights are drawn again at every update, so each one joins its pattern at the right moment.
 // The seed gives every device its own rhythm.
 const pace = bits => bits >= 5e6 ? 'fast' : bits >= 2e5 ? 'mid' : bits >= 1500 ? 'slow' : 'idle';
-function leds(down, up, off, seed = '', here = false) {
-  if (here && !off) { const e = cls(el('i'), 'led here'); e.title = 'Connected'; return cls(el('span', '', e), 'leds'); }
+// act: how busy a device is (0 to 3), when its router counts packets but not speed. dim: the router tells nothing about it.
+const LEVEL = ['idle', 'slow', 'mid', 'fast'], actOf = d => mute(d) ? d.act || null : null, busiest = a => a ? Math.max(a.down, a.up) : 0;
+function leds(down, up, off, seed = '', dim = false, act = null) {
   let h = 7; for (const c of seed) h = (h * 31 + c.charCodeAt(0)) % 9973;
-  const one = (bits, color, word, shift) => { const k = off ? 'off' : pace(bits || 0), e = cls(el('i'), 'led ' + k), ms = { slow: 2400, mid: 1600, fast: 1200 }[k]; e.style.setProperty('--c', `var(--${color})`); if (ms) e.style.animationDelay = -((Date.now() + h * 7 + shift) % ms) + 'ms'; e.title = off ? 'Offline' : `${word}: ${speed(bits)}`; return e; };
-  return cls(el('span', '', one(down, 'down', 'Download', 0), one(up, 'up', 'Upload', 610)), 'leds');
+  const one = (bits, color, word, shift, n) => { const k = off ? 'off' : act ? LEVEL[n] : pace(bits || 0), e = cls(el('i'), 'led ' + k), ms = { slow: 2400, mid: 1600, fast: 1200 }[k]; e.style.setProperty('--c', `var(--${color})`); if (ms) e.style.animationDelay = -((Date.now() + h * 7 + shift) % ms) + 'ms'; e.title = off ? 'Offline' : act ? `${word}: ${['quiet', 'a little', 'busy', 'very busy'][n]}` : dim ? `${word}: not shared by the router` : `${word}: ${speed(bits)}`; return e; }, on = cls(el('i'), 'led ' + (off ? 'off' : 'here')); on.title = off ? 'Offline' : 'Connected';
+  return cls(el('span', '', one(down, 'down', 'Download', 0, act?.down), on, one(up, 'up', 'Upload', 610, act?.up)), 'leds');
 }
 // Draws again without losing the keyboard position.
 function redraw(box, kids) { const key = box.contains(document.activeElement) && document.activeElement.dataset.key; box.replaceChildren(...kids); if (key) [...box.querySelectorAll('[data-key]')].find(b => b.dataset.key === key)?.focus({ preventScroll: true }); }
@@ -533,16 +534,15 @@ const spot = d => (kindOf(d) === 'wired' ? '0' : /2\.4/.test(d.link) ? '1' : '2'
 function drawRack() {
   const box = $('rack'); if (!box.clientWidth || pressed(box)) return;
   const lamp = (name, on, wrong) => cls(el('span', '', el('i'), name), wrong ? 'wrong' : on ? 'on' : '');
-  $('green').hidden = !live.some(mute);
   redraw(box, S.routers.map(r => {
     const ok = isOk(r.id), d = state[r.id], list = all.filter(x => x.router === r.id).sort((a, b) => spot(a) < spot(b) ? -1 : 1);
     const line = (arrow, bits, c) => { const i = el('i', arrow + ' '); i.style.color = `var(--${c})`; return el('span', '', i, ok ? speed(bits) : '--'); };
     const lamps = [lamp('Power', ok, !ok), lamp('Internet', ok && S.quality.online === true, S.quality.online === false)]; if (ok) for (const b of ['2.4 GHz', '5 GHz']) if (d.wifi.some(w => w.band === b)) lamps.push(lamp(b, d.wifi.some(w => w.band === b && lit(w.status))));
     const big = leds(ok ? d.down : 0, ok ? d.up : 0, !ok, r.id);
     const ports = list.map(x => {
-      const most = Math.max(x.down || 0, x.up || 0), p = btn('', () => openDevice(x.mac), 'port' + (x.gone ? ' dark' : most >= 1500 ? ' live' : '')); p.dataset.key = 'p' + x.mac;
-      p.style.setProperty('--glow', (x.up || 0) > (x.down || 0) ? 'var(--up)' : 'var(--down)'); p.title = `${x.label}: ${x.gone ? 'offline' : mute(x) ? 'connected' : x.link + ', download ' + speed(x.down) + ', upload ' + speed(x.up)}`;
-      p.append(leds(x.down, x.up, x.gone, x.mac, mute(x)), cls(el('span', '', icon(typeOf(x))), 'jack'), el('b', x.label), cls(el('span', x.gone ? 'Offline' : x.paused ? 'Blocked' : most >= 1500 ? '↓ ' + speed(x.down) : mute(x) ? 'Connected' : 'Quiet'), 's'), cls(el('span', x.gone ? 'Last ' + seen(x.last) : most >= 1500 ? '↑ ' + speed(x.up) : mute(x) ? x.ip : '#' + x.rank + ' today'), 's')); return p;
+      const act = actOf(x), most = Math.max(x.down || 0, x.up || 0), p = btn('', () => openDevice(x.mac), 'port' + (x.gone ? ' dark' : most >= 1500 || busiest(act) ? ' live' : '')); p.dataset.key = 'p' + x.mac;
+      p.style.setProperty('--glow', (act ? act.up > act.down : (x.up || 0) > (x.down || 0)) ? 'var(--up)' : 'var(--down)'); p.title = `${x.label}: ${x.gone ? 'offline' : mute(x) ? 'connected' : x.link + ', download ' + speed(x.down) + ', upload ' + speed(x.up)}`;
+      p.append(leds(x.down, x.up, x.gone, x.mac, mute(x), act), cls(el('span', '', icon(typeOf(x))), 'jack'), el('b', x.label), cls(el('span', x.gone ? 'Offline' : x.paused ? 'Blocked' : most >= 1500 ? '↓ ' + speed(x.down) : act ? busiest(act) ? 'Active' : 'Quiet' : mute(x) ? 'Connected' : 'Quiet'), 's'), cls(el('span', x.gone ? 'Last ' + seen(x.last) : most >= 1500 ? '↑ ' + speed(x.up) : mute(x) ? x.ip : '#' + x.rank + ' today'), 's')); return p;
     });
     if (!ports.length) ports.push(cls(el('p', ok ? S.routers.some(x => x.parent === r.id) ? 'Carries the internet for ' + S.routers.filter(x => x.parent === r.id).map(x => x.name).join(', ') + '. No Wi-Fi devices of its own.' : r.kind === 'other' && !d.near ? 'Its devices can’t be seen from here, because this app is on another network.' : 'No devices right now' : d.message || (r.kind === 'other' ? 'Connecting' : 'Not logged in')), 'muted'));
     const area = cls(el('div', '', ...ports), 'sockets'); if (!list.length) area.style.display = 'block';
@@ -562,7 +562,7 @@ function drawGroups() {
   redraw($('groups'), [...map].sort((a, b) => a[0].localeCompare(b[0])).map(([name, list]) => {
     const on = list.filter(d => !d.gone), can = list.filter(d => d.paused != null), off = can.length && can.every(d => d.paused), total = k => on.reduce((a, d) => a + (d[k] || 0), 0); let b = null;
     if (S.ha || can.length) { b = btn(off ? 'Unblock' : 'Block internet', async () => { if (off || await ask(`Block internet for ${name}?`, list.map(d => d.label).join(', ') + ' will have no internet until you unblock it.', 'Block')) act(b, { action: 'group', group: name, on: !off }); }, off ? 'main' : ''); b.disabled = !can.length; b.title = can.length ? '' : 'These devices can’t be blocked yet. Open one to see why'; b.dataset.key = 'g' + name; }
-    return el('li', '', leds(total('down'), total('up'), !on.length, name, on.every(mute)), el('div', '', el('b', name), el('br'), cls(el('span', list.every(d => d.gone || mute(d)) ? `${on.length} of ${list.length} online` : `${on.length} of ${list.length} online · ${size(list.reduce((a, d) => a + d.today.down, 0))} today · ↓ ${speed(total('down'))}  ↑ ${speed(total('up'))}`), 'muted')), off ? cls(el('span', 'Blocked'), 'tag bad') : null, b);
+    return el('li', '', leds(total('down'), total('up'), !on.length, name, on.every(mute), on.every(mute) && on.some(actOf) ? { down: Math.max(...on.map(d => actOf(d)?.down || 0)), up: Math.max(...on.map(d => actOf(d)?.up || 0)) } : null), el('div', '', el('b', name), el('br'), cls(el('span', list.every(d => d.gone || mute(d)) ? `${on.length} of ${list.length} online` : `${on.length} of ${list.length} online · ${size(list.reduce((a, d) => a + d.today.down, 0))} today · ↓ ${speed(total('down'))}  ↑ ${speed(total('up'))}`), 'muted')), off ? cls(el('span', 'Blocked'), 'tag bad') : null, b);
   }));
 }
 
@@ -580,7 +580,7 @@ function gather() {
   all = [...live, ...S.offline.map(d => name({ ...d, gone: true, signal: '' }))]; topDown = Math.max(1, ...all.map(d => d.today.down));
 }
 function nameCell(d) { const b = btn(d.label, () => openDevice(d.mac), 'link'); b.dataset.key = d.mac; return cls(el('span', '', icon(typeOf(d)), b, d.isNew ? cls(el('span', 'New'), 'tag warn') : null, d.paused ? cls(el('span', 'Blocked'), 'tag bad') : null), 'with'); }
-function connection(d) { return cls(el('span', '', leds(d.down, d.up, d.gone, d.mac, mute(d)), icon(kindOf(d)), d.gone ? 'Offline, last seen ' + seen(d.last) : d.link || 'Unknown'), 'with'); }
+function connection(d) { return cls(el('span', '', leds(d.down, d.up, d.gone, d.mac, mute(d), actOf(d)), icon(kindOf(d)), d.gone ? 'Offline, last seen ' + seen(d.last) : d.link || 'Unknown'), 'with'); }
 function downCell(d) { const e = el('div', amt(d, 'down')), b = cls(el('i'), 'share'); b.style.width = d.today.down / topDown * 100 + '%'; if (d.today.down) e.append(b); return e; }
 const COLS = [['Rank', d => d.rank ? '#' + d.rank : '–', d => d.rank ?? 9999], ['Name', nameCell, d => d.label], ['Connection', connection, d => kindOf(d) + d.link], ['Signal', signal, d => dbm(d) ?? -999],
   ['Downloaded today', downCell, d => d.today.down], ['Uploaded today', d => amt(d, 'up'), d => d.today.up],
@@ -685,16 +685,17 @@ function drawFlow() {
       p.style.setProperty('--s', sec.toFixed(2) + 's'); p.style.animationDelay = -(now % (sec * 1000)) + 'ms'; s.append(p);
     }
   };
+  const flowOf = (k, way) => { const a = k.d && !k.d.gone && actOf(k.d); return a ? [0, 2e3, 3e5, 6e6][a[way]] : k[way]; };
   for (const n of [top, ...hubs]) {
     const x0 = mid(n), y0 = n.y + n.h;
     for (const k of n.kids.filter(k => !leaf(k))) { const x1 = mid(k), m = (y0 + k.y) / 2; wire(o => `M${x0 + o} ${y0}C${x0 + o} ${m} ${x1 + o} ${m} ${x1 + o} ${k.y}`, k.down, k.up); }
     const mine = n.kids.filter(k => leaf(k) && k.band !== 4); if (!mine.length) continue;      // an offline device has no line
-    wire(o => `M${x0 + o} ${y0}V${hubLine}`, mine.reduce((a, k) => a + k.down, 0), mine.reduce((a, k) => a + k.up, 0));
+    wire(o => `M${x0 + o} ${y0}V${hubLine}`, mine.reduce((a, k) => a + flowOf(k, 'down'), 0), mine.reduce((a, k) => a + flowOf(k, 'up'), 0));
     for (const k of mine) {
-      const x1 = into(k), m = (hubLine + firstY) / 2; if (!k.line) { wire(o => `M${x0 + o} ${hubLine}C${x0 + o} ${m} ${x1 + o} ${m} ${x1 + o} ${firstY}V${k.y}`, k.down, k.up); continue; }
+      const x1 = into(k), m = (hubLine + firstY) / 2; if (!k.line) { wire(o => `M${x0 + o} ${hubLine}C${x0 + o} ${m} ${x1 + o} ${m} ${x1 + o} ${firstY}V${k.y}`, flowOf(k, 'down'), flowOf(k, 'up')); continue; }
       // Lower rows: down through the gap between two columns, never behind a device.
       const g = k.x + k.w + GAP / 2 + (k.line % 3 - 1) * (small ? 1.5 : 3);
-      wire(o => `M${x0 + o} ${hubLine}C${x0 + o} ${m} ${g + o} ${m} ${g + o} ${firstY}V${k.y - 18}C${g + o} ${k.y - 6} ${x1 + o} ${k.y - 16} ${x1 + o} ${k.y}`, k.down, k.up);
+      wire(o => `M${x0 + o} ${hubLine}C${x0 + o} ${m} ${g + o} ${m} ${g + o} ${firstY}V${k.y - 18}C${g + o} ${k.y - 6} ${x1 + o} ${k.y - 16} ${x1 + o} ${k.y}`, flowOf(k, 'down'), flowOf(k, 'up'));
     }
   }
   const two = n => ['↓ ' + speed(n.down), '↑ ' + speed(n.up)], now2 = n => `↓ ${speed(n.down)}  ↑ ${speed(n.up)}`;
@@ -702,8 +703,8 @@ function drawFlow() {
     const d = n.d, dev = n.kind === 'device', quiet = dev && !n.kids.length && mute(d), gone = d?.gone || (n.kind === 'router' && !n.ok), e = dev ? btn('', () => openDevice(d.mac)) : el('div'), sub = t => cls(el('span', t), 's'); tall = small && hubs.includes(n); e.className = 'node' + (gone ? ' dead' : '') + (leaf(n) ? ' leaf' : tall ? ' tall' : '');
     if (dev) { e.dataset.key = d.mac; if (d.rank && !small) e.append(cls(el('span', '#' + d.rank), 'rank')); }
     if (!small || !leaf(n)) e.append(icon(dev ? typeOf(d) : n.kind === 'extra' ? n.eq.type : n.kind === 'net' ? 'globe' : n.r.kind === 'openwrt' ? 'extender' : 'router'));
-    const text = gone ? dev ? ['Offline', d.last ? 'Last seen ' + seen(d.last) : ''] : ['Not connected'] : quiet ? ['Connected', d.ip || ''] : leaf(n) ? [(small && d.rank ? '#' + d.rank + ' · ' : '') + size(d.today.down) + ' today', ...(thin ? two(n) : [now2(n)])] : tall ? two(n) : [now2(n)];
-    e.append(cls(el('span', '', el('b', dev ? d.label : n.kind === 'net' ? 'Internet' : n.kind === 'extra' ? n.eq.name : n.r.name), ...text.filter(Boolean).map(sub)), 't'), leds(n.down, n.up, gone, n.id, quiet));
+    const text = gone ? dev ? ['Offline', d.last ? 'Last seen ' + seen(d.last) : ''] : ['Not connected'] : quiet ? [busiest(actOf(d)) ? 'Active' : 'Connected', d.ip || ''] : leaf(n) ? [(small && d.rank ? '#' + d.rank + ' · ' : '') + size(d.today.down) + ' today', ...(thin ? two(n) : [now2(n)])] : tall ? two(n) : [now2(n)];
+    e.append(cls(el('span', '', el('b', dev ? d.label : n.kind === 'net' ? 'Internet' : n.kind === 'extra' ? n.eq.name : n.r.name), ...text.filter(Boolean).map(sub)), 't'), leds(n.down, n.up, gone, n.id, quiet, quiet && !gone ? actOf(d) : null));
     e.title = dev ? `${d.label}: ${gone ? 'offline' : d.link + (quiet ? '' : ', ' + now2(n))}` : ''; Object.assign(e.style, { left: n.x + 'px', top: n.y + 'px', width: n.w + 'px', height: n.h + 'px' }); return e;
   });
   const names = labels.map(([t, at]) => { const e = cls(el('h3', t), 'bandName'); e.style.top = at - 4 + 'px'; return e; });

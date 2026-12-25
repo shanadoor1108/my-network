@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.1
+
+- **Three lights on everything that is connected:** green for connected, blue for download and orange for upload
+- **Netlink:** the blue and orange lights of each Wi-Fi device now blink with its real activity, and the lines in Data flow move with it
+
 ## 0.9.0
 
 - **Block any device** from the panel, now or every night: on Netlink, on OpenWrt, on Cudy, and on other brands through their Home Assistant integration
