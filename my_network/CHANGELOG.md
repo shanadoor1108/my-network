@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10.0
+
+- **New menu at the top** with symbols and animations. **Stop animations** turns all movement off, and they now also work when Windows has its own animations turned off
+- **Servers page:** Home Assistant, Proxmox, Tailscale, VPN connections, Pi-hole or AdGuard Home, and VLANs, each with its own lights. They also show on the dashboard, and you can turn each one off
+- **Network scanner** under **Speed test:** every device on your home network with its maker and open services, and what changed since the last scan
+- **Tools:** ping, route, DNS check, and wake a computer
+- **Full access for OpenWrt:** change Wi-Fi name, password and channel, guest Wi-Fi, port forwards, fixed addresses, DNS and firewall rules. It is off until you turn it on
+- **New alerts:** Proxmox, a virtual server or the ad blocker stops answering, storage is nearly full, or two devices use the same address
+- **Open router page** button for every router
+
+Good to know: the scanner and the tools were tested on a real network from Windows. Proxmox, Tailscale, Pi-hole and AdGuard Home with a key, and full access for OpenWrt, were tested with simulated equipment only. Please [tell us](https://github.com/shanadoor1108/my-network/issues) how they work for you.
+
 ## 0.9.2
 
 - **Log in to TP-Link Archer, Mercusys, ASUS and FRITZ!Box** with the router's own username and password. You get Wi-Fi names, devices on cable and on Wi-Fi, router health, restart and Wi-Fi on and off

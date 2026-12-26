@@ -1,6 +1,6 @@
 # My Network for Home Assistant
 
-See your home network in one panel, with **any router**. You can see which devices are connected, whether the internet works, and how much data you use. You can block a device, check your security and control the router. With the router's own login you see and control more. Cudy and OpenWrt also show the speed of each device, and Netlink fibre routers show their fibre signal.
+See your home network in one panel, with **any router**. You can see which devices are connected, whether the internet works, and how much data you use. You can block a device, scan your network, check your security and control the router. It also shows Proxmox, Tailscale, and Pi-hole or AdGuard Home. With the router's own login you see and control more. Cudy and OpenWrt also show the speed of each device, and Netlink fibre routers show their fibre signal.
 
 [![Add to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fshanadoor1108%2Fmy-network)
 
@@ -11,6 +11,18 @@ See your home network in one panel, with **any router**. You can see which devic
 **On this page:** [What is new](#what-is-new) · [What you can use it for](#what-you-can-use-it-for) · [Which routers work](#which-routers-work) · [What you need](#what-you-need) · [Install](#install) · [First setup](#first-setup) · [The pages](#the-pages) · [Common jobs](#common-jobs-step-by-step) · [Phone alerts](#phone-alerts) · [Sensors](#sensors-for-home-assistant) · [Updates](#updates) · [Privacy](#privacy-and-safety) · [Problems and answers](#problems-and-answers)
 
 ## What is new
+
+**Version 0.10.0**
+
+![Servers page with Home Assistant, Proxmox, Tailscale, VPN, Pi-hole and VLANs](images/servers.png)
+
+- **[New menu at the top](#menu-animations-and-full-screen)** with symbols and animations, and a button to stop them.
+- **[Servers page](#servers):** Home Assistant, Proxmox, Tailscale, VPN, Pi-hole or AdGuard Home, and VLANs.
+- **[Network scanner](#network-scanner):** every device with its maker and open services, and what changed.
+- **[Tools](#tools):** ping, route, DNS check, and wake a computer.
+- **[Full access for OpenWrt](#full-access-for-openwrt):** Wi-Fi, guests, port forwards, fixed addresses, DNS and firewall.
+- **New alerts** for servers, storage, and two devices with the same address.
+- **Open router page** button for every router.
 
 **Version 0.9.2**
 
@@ -29,15 +41,7 @@ See your home network in one panel, with **any router**. You can see which devic
 - **Three lights on everything that is connected:** green for connected, blue for download and orange for upload.
 - **Netlink:** the lights of each Wi-Fi device blink with its real activity.
 
-**Version 0.9.0**
-
-- **Real sockets** of each router, with blinking lights, cable speed and data.
-- **Red fibre light** for Netlink. It blinks while the fibre is connected.
-- **Block any device** from the panel, now or every night. See [what your router needs](#block-a-device).
-- **Netlink controls:** restart, and Wi-Fi on and off for each band.
-- **[Security page](#security):** risky settings, new and blocked devices, and who came and left.
-- **Who is home** for your Home Assistant automations.
-- **[Help for other brands](#controls):** which integration gives you the controls.
+Older versions are in the [list of changes](my_network/CHANGELOG.md).
 
 ## What you can use it for
 
@@ -53,6 +57,8 @@ See your home network in one panel, with **any router**. You can see which devic
 - Block the internet for a device, now or every night.
 - See what looks risky on your network, and who came and left.
 - Check whether slow internet comes from your provider or from your Wi-Fi.
+- See whether your Proxmox server, its virtual machines and your Tailscale devices are online.
+- Find every device on your network, with its maker and open services.
 
 ## Which routers work
 
@@ -69,6 +75,7 @@ See your home network in one panel, with **any router**. You can see which devic
 | Wi-Fi names and channels | No | Yes | Yes | Yes | Yes |
 | Restart, switches and automations | With a Home Assistant integration | Restart and Wi-Fi | With the Cudy Router integration | Yes | Yes |
 | Block a device | With some integrations | TP-Link and FRITZ!Box | With the Cudy Router integration | If it is your main router | Yes |
+| Change router settings (full access) | No | No | No | Yes, if you turn it on | No |
 | Security check | UPnP only | UPnP only | No | Port forwards and open Wi-Fi | Yes |
 | Router password needed | No | Yes | Yes | Yes | Yes, and a code |
 
@@ -91,7 +98,7 @@ You can use one router or up to 12, in any mix. Except for Cudy and OpenWrt, Hom
 
 To **control** a Cudy router, you also need the **Cudy Router** integration from HACS, version 1.3.51 or newer. Monitoring works without it.
 
-> This is an early version. Live monitoring was tested with the two routers above. The type without a password was tested on a real Cudy WR3000, and with a simulated router. The **TP-Link, ASUS and FRITZ!Box** logins were tested with simulated routers only, not with real ones. The **Netlink** type was tested with saved pages of a real router, and its login with a simulated one. The buttons, Wi-Fi switches, blocking, automations, phone alerts and MQTT devices were tested with simulated routers and a simulated Home Assistant. Please [tell us](https://github.com/shanadoor1108/my-network/issues) how yours works.
+> This is an early version. Live monitoring was tested with the two routers above. The type without a password was tested on a real Cudy WR3000, and with a simulated router. The **TP-Link, ASUS and FRITZ!Box** logins were tested with simulated routers only, not with real ones. The **Netlink** type was tested with saved pages of a real router, and its login with a simulated one. The scanner and tools were tested on a real network from Windows. **Proxmox, Tailscale, Pi-hole and AdGuard Home** with a key, and **full access for OpenWrt**, were tested with simulated equipment only. The buttons, Wi-Fi switches, blocking, automations, phone alerts and MQTT devices were tested with simulated routers and a simulated Home Assistant. Please [tell us](https://github.com/shanadoor1108/my-network/issues) how yours works.
 
 ## Install
 
@@ -104,7 +111,7 @@ If the button does not work, go to **Settings > Apps > Install app**, open the m
 
 ## First setup
 
-1. Open **My Network** in the side menu and go to **Routers**.
+1. Open **My Network** in the Home Assistant side menu and go to **Routers**.
 2. Choose **Find my router**. It fills in the type, name and address. You can also enter them by hand, for example `192.168.1.1`.
 3. Choose **Add router**. **Any brand, without a password** is now ready, and its devices appear within a minute.
 4. For the types with a login, go to **Dashboard** and enter the username and password you use on the router's own web page.
@@ -155,9 +162,9 @@ The app tries to find out by itself which router is behind which. If it gets thi
 
 ## The pages
 
-### Menu and full screen
+### Menu, animations and full screen
 
-The menu on the left shows only its pictures. Point at it to open it, or choose **Keep menu open** at the bottom. **Full screen** at the top of every page is handy for a wall tablet or TV.
+The menu is at the top of every page. On a phone, swipe it sideways. **Stop animations** turns off all movement, also the blinking lights. **Full screen** is handy for a wall tablet or TV. Both are kept or used only on this device.
 
 | Page | What it is for |
 |---|---|
@@ -166,15 +173,16 @@ The menu on the left shows only its pictures. Point at it to open it, or choose 
 | **Data flow** | How data moves from the internet to each device |
 | **Devices** | List of all devices, their settings and groups |
 | **Wi-Fi** | Wi-Fi networks, and devices with a weak signal |
-| **Controls** | Restart, Wi-Fi and other switches |
+| **Servers** | Home Assistant, Proxmox, Tailscale, VPN, ad blocker and VLANs |
+| **Controls** | Restart, Wi-Fi and other switches, and router settings for OpenWrt |
 | **Automation** | Things that happen at a set time |
 | **Security** | Risks, blocked devices, and who came and left |
 | **Statistics** | Data used by day, by device and this month |
-| **Speed test** | Internet speed, response time and outages |
+| **Speed test** | Internet speed, response time and outages. Also the **Network scanner** and **Tools** |
 | **Alerts** | Everything that happened |
 | **Routers** | Add or remove routers, backup and dashboard card |
 
-![The open menu with all pages](images/menu.png)
+![The menu at the top with all pages](images/menu.png)
 
 ### Dashboard
 
@@ -291,6 +299,44 @@ All Wi-Fi networks with their band and channel, and a list of devices with a wea
 
 ![Wi-Fi networks with their switches, and devices with a weak signal](images/wifi.png)
 
+### Servers
+
+One card for each part of your network. A card you don't need can be turned off on the dashboard with **Edit dashboard**.
+
+| Card | What it shows | What it needs |
+|---|---|---|
+| **Home Assistant** | Version, waiting updates, memory, and its network sockets with their lights | Nothing |
+| **Proxmox** | Each server, its virtual machines and containers, storage, network sockets, bridges and VLANs | A key, or the Proxmox VE integration in Home Assistant |
+| **Tailscale** | Which devices are online, exit nodes, and keys that end soon | A key, or the Tailscale integration |
+| **VPN connections** | VPN tunnels on this server and on your routers | Nothing |
+| **Pi-hole or AdGuard Home** | How much is blocked, and a switch to turn blocking off for some time | Its password, or its integration |
+| **VLANs** | VLANs found on Home Assistant, Proxmox and OpenWrt | Nothing. A scan can't find hidden VLANs |
+
+If Home Assistant already has the integration, the card shows by itself with fewer details. A key gives you more. Tailscale does not tell the speed of each device, so its blue and orange lights stay dark.
+
+**Connect Proxmox**
+
+1. In Proxmox, open **Datacenter > Permissions > API Tokens** and choose **Add**. Pick a user and name the token `mynetwork`.
+2. Copy the token ID and the secret. The secret is shown only once.
+3. Open **Permissions** and choose **Add > API Token Permission**. Use the path `/`, your token and the role **PVEAuditor**. This role can only look.
+4. In My Network, open **Servers**, choose **Connect** on the Proxmox card, and enter the address, token ID and secret.
+
+The app remembers the certificate of your server and sends the key only to that server. It only looks. It can't start, stop or change anything.
+
+**Connect Tailscale**
+
+1. In the Tailscale admin console, open **Settings > Trust credentials** and make an OAuth client.
+2. Give it only **Devices > Core > Read**.
+3. In My Network, open **Servers**, choose **Connect** on the Tailscale card, and enter the client ID and secret.
+
+A normal API key works too: leave the client ID empty. It stops after 90 days at the latest.
+
+**Connect Pi-hole or AdGuard Home**
+
+Open **Servers** and choose **Connect** on the ad blocker card. Enter the address of Pi-hole 6 or AdGuard Home and its password. AdGuard Home also needs the username. If your Pi-hole asks for a second code, use an app password.
+
+![Window to connect Proxmox with its steps](images/connect.png)
+
 ### Controls
 
 | Router | What you can do |
@@ -318,6 +364,22 @@ Without a login, add the integration in Home Assistant. Its controls then show u
 A router with neither a login here nor an integration can be watched, but not controlled.
 
 If an OpenWrt router receives your internet over Wi-Fi, that band is locked so you can't cut yourself off by accident. If an OpenWrt Wi-Fi change doesn't work, the router goes back to the old setting.
+
+**Open router page** opens the router's own web page. It works while you are at home or connected through a VPN.
+
+#### Full access for OpenWrt
+
+Turn on **Full access** for the router on the **Controls** page, then choose **Open settings**. It is off at first. You can change:
+
+- Wi-Fi name, password and channel, and guest Wi-Fi
+- Port forwards and fixed addresses
+- DNS servers, and firewall rules on or off
+
+Before each change the app shows the old and the new value and asks you. If the router can't be reached after a change, it puts the old setting back by itself after a minute. The last changes are listed with a **Put back** button. A Wi-Fi password is the exception: it can't be put back, so write it down.
+
+If the router gets its internet over Wi-Fi, the channel of that Wi-Fi is locked. Port forwards need this router to be the one on the internet side. Other brands don't have full access yet. Use their **Open router page** button.
+
+![Settings of an OpenWrt router with full access](images/full-access.png)
 
 ![Controls for a Netlink router and the list for other brands](images/netlink-controls.png)
 
@@ -349,9 +411,28 @@ A test runs every night at 03:30 until you change or turn it off. **One test can
 
 ![Speed test result, internet quality and earlier tests](images/speed-test.png)
 
+#### Network scanner
+
+Choose **Scan my network**. You see every device it finds, with its address, name, maker and open services such as a web page, camera video or a printer. Telnet and other risky ones are marked in yellow.
+
+**What changed** compares it with the scan before: new and missing devices, and services that were opened or closed. **Address conflicts** warns you when two devices use the same address.
+
+The scanner looks only at your own home network. Phones often use a private address, so their maker is not known.
+
+![Network scanner with devices, makers and open services](images/scanner.png)
+
+#### Tools
+
+- **Ping:** does a website or device answer, and how fast?
+- **Route:** the stops on the way to it.
+- **DNS check:** which of your DNS servers answers, and how fast.
+- **Wake a computer:** turns on a computer that is asleep or off. It needs a cable and Wake on LAN turned on.
+
+![Tools with a route and the wake button](images/tools.png)
+
 ### Alerts
 
-A list of everything that happened, such as new devices, outages and automations. You can also get a daily summary at a time you choose, and a weekly report on Monday at 9:00.
+A list of everything that happened, such as new devices, outages and automations. You also get an alert when Proxmox or your ad blocker does not answer for 2 minutes, when storage on Proxmox is 90% full, or when a key stops working. You can also get a daily summary at a time you choose, and a weekly report on Monday at 9:00.
 
 ![List of alerts](images/alerts.png)
 
@@ -456,8 +537,10 @@ Before you **remove** the app, choose **Save backup** on the **Routers** page. R
 ## Privacy and safety
 
 - Router passwords stay in the app's private folder in your Home Assistant. They are also part of Home Assistant backups, so keep those safe.
+- Keys for Proxmox, Tailscale and your ad blocker are kept in the same place. Each one is sent only to its own service.
 - Your devices, history and passwords are not sent to anyone.
-- The app contacts the internet only to check the connection (1.1.1.1 and 8.8.8.8) and to run speed tests and find your public IP (Cloudflare).
+- The app contacts the internet only to check the connection (1.1.1.1 and 8.8.8.8) and to run speed tests and find your public IP (Cloudflare). If you connect Tailscale, it also asks Tailscale for your device list. **Tools** contacts the address you enter, and the DNS check also asks 1.1.1.1 and 8.8.8.8.
+- The list of makers is part of the app, so a scan sends nothing to the internet.
 - The app accepts only routers on your home network.
 - Netlink remembers a login by address, not by browser. While My Network is logged in, other programs on the same Home Assistant could also open the router's pages.
 - Except for Cudy and OpenWrt, the app sends a tiny packet to each address on your home network about every 45 seconds, to see who is there.
@@ -484,6 +567,10 @@ Before you **remove** the app, choose **Save backup** on the **Routers** page. R
 | Netlink Wi-Fi did not come back by itself | The router ended the login. Type the code again on the **Dashboard**, or turn the Wi-Fi on at the router |
 | A device shows an address instead of a name | Click it and enter your own name |
 | **Show routers as devices** does not turn on | Install the Mosquitto broker app and add the MQTT integration first |
+| Lights and lines don't move | Choose **Start animations** at the top |
+| Proxmox shows, but with few details | It is read through its Home Assistant integration. Connect it with a key on the **Servers** page |
+| Proxmox or Tailscale says the key does not work | Make a new key and check its rights. A normal Tailscale API key ends after 90 days at the latest |
+| Scanner finds too few devices | It sees only the network Home Assistant is on, and the devices of your routers. Sleeping phones may not answer |
 | No phone alerts | Check the name in `notify_service`, then restart My Network |
 | The app does not start | Open its **Log** tab, and [report the problem](https://github.com/shanadoor1108/my-network/issues) with that text. Remove anything private first |
 

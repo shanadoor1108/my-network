@@ -2,7 +2,7 @@
 // The same files run on Windows (http://localhost:3001) and as a Home Assistant app.
 // Windows: passwords are kept only if you choose Save, encrypted by Windows for your account.
 // Home Assistant: passwords are kept in this app's private data folder.
-const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), util = require('util'), net = require('net'), dgram = require('dgram'), dns = require('dns'), os = require('os'), { spawn, execFile } = require('child_process');
+const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), util = require('util'), net = require('net'), dgram = require('dgram'), dns = require('dns'), os = require('os'), tls = require('tls'), https = require('https'), { spawn, execFile } = require('child_process');
 
 const HA = !!process.env.HA_OPTIONS;
 const OPT = HA ? JSON.parse(fs.readFileSync(process.env.HA_OPTIONS, 'utf8')) : {};
@@ -178,8 +178,8 @@ async function openwrtStatus(s) {
   const devs = await soft('luci-rpc', 'getNetworkDevices');
   // Traffic and clients are read every time; the rest rarely changes.
   if (!s.slow || Date.now() - s.slow.t > 10000) {
-    const [board, dump, radios, hints, leases, fw] = await Promise.all([soft('system', 'board'), soft('network.interface', 'dump'), soft('luci-rpc', 'getWirelessDevices'), soft('luci-rpc', 'getHostHints'), soft('luci-rpc', 'getDHCPLeases'), soft('uci', 'get', { config: 'firewall' })]);
-    s.slow = { t: Date.now(), board, dump, radios, hints, leases, fw: fw.values || null };
+    const [board, dump, radios, hints, leases, fw, nw] = await Promise.all([soft('system', 'board'), soft('network.interface', 'dump'), soft('luci-rpc', 'getWirelessDevices'), soft('luci-rpc', 'getHostHints'), soft('luci-rpc', 'getDHCPLeases'), soft('uci', 'get', { config: 'firewall' }), soft('uci', 'get', { config: 'network' })]);
+    s.slow = { t: Date.now(), board, dump, radios, hints, leases, fw: fw.values || null, vlans: wrtVlans(nw.values) };
   }
   const { board, dump, radios, hints, leases, fw } = s.slow;
   if (!s.can) { const may = async (object, fn, scope = 'file') => (await soft('session', 'access', { scope, object, function: fn })).access !== false; s.can = { reboot: await may('/sbin/reboot', 'exec') || await may('system', 'reboot', 'ubus'), wifi: await may('/sbin/wifi', 'exec'), radio: await may('wireless', 'write', 'uci'), block: await may('firewall', 'write', 'uci') }; }
@@ -227,7 +227,7 @@ async function openwrtStatus(s) {
   const forwards = fw && rules.filter(([, x]) => x['.type'] === 'redirect' && x.target !== 'SNAT' && x.enabled !== '0').map(([, x]) => ({ name: String(x.name || ''), port: String(x.src_dport || 'all'), to: String(x.dest_ip || 'this router') }));
   const audit = { forwards, openWifi: Object.values(radios).some(r => r.config) ? Object.values(radios).flatMap(r => r.up ? r.interfaces || [] : []).filter(n => (!n.config?.mode || n.config.mode === 'ap') && n.config?.encryption === 'none').map(n => n.config.ssid || 'Hidden') : null };
   const finger = { 'Port forwards': forwards && forwards.map(x => x.port + ' to ' + x.to).sort().join(', '), 'Firewall rules': fw && rules.filter(([k, x]) => x['.type'] === 'rule' && !/^mynet_/.test(k)).map(([, x]) => String(x.name || 'rule') + ' ' + (x.enabled === '0' ? 'off' : 'on')).sort().join(', '), DNS: main?.['dns-server'] ? [...main['dns-server']].sort().join(', ') : null };
-  return { ms, link, can: s.can, jacks, blocks, routes, audit, finger, sets, total: st ? { down: st.rx_bytes, up: st.tx_bytes, name } : null, gateway: main?.route?.find(r => r.target === '0.0.0.0')?.nexthop || '', model: board.model || 'OpenWrt', firmware: board.release?.description || '', uptime: info.uptime ?? null,
+  return { ms, link, vlans: s.slow?.vlans ?? null, can: s.can, jacks, blocks, routes, audit, finger, sets, total: st ? { down: st.rx_bytes, up: st.tx_bytes, name } : null, gateway: main?.route?.find(r => r.target === '0.0.0.0')?.nexthop || '', model: board.model || 'OpenWrt', firmware: board.release?.description || '', uptime: info.uptime ?? null,
     memory: m ? Math.round((1 - (m.available ?? m.free) / m.total) * 100) : null,
     disk: disk?.total ? Math.round(disk.used / disk.total * 100) : null, load: info.load ? (info.load[0] / 65536).toFixed(2) : null, details, wifi, down, up, devices };
 }
@@ -339,6 +339,7 @@ async function scan(s, ip) {
   const now = Date.now(), list = await neighbours();
   if (own) for (const i of Object.values(os.networkInterfaces()).flat()) if (i.family === 'IPv4' && !i.internal) list.push([i.address, i.mac.toUpperCase(), HA ? 'Home Assistant' : os.hostname()]);
   for (const [at, mac, name] of list) {
+    if (near24(at, ip) && isMac(mac) && !name) noteOwner(at, mac);
     if (!near24(at, ip) || !isMac(mac)) continue;
     if (at === ip) { s.mac = mac; continue; }
     const old = s.seen.get(mac); if (old?.last === now) continue;
@@ -761,7 +762,7 @@ const native = r => !!r && !!KINDS[r.kind]?.wifi;     // this app changes the ro
 const plainKind = r => !['cudy', 'openwrt'].includes(r.kind), BANDS = ['2.4 GHz', '5 GHz', '6 GHz'];
 const open = k => router(k)?.kind === 'other';       // needs no login
 const plainAddress = a => String(a || '').trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
-const settings = load('settings.json', { devices: {}, events: [], jobs: [], outages: [], tests: [], paused: {}, extras: [], rules: [], auto: { on: HA, time: '03:30' }, weekly: { on: true }, month: { limit: 0, day: 1, router: '' }, heal: { on: false, router: '', wait: 10 }, daily: { on: false, time: '21:00' }, mqtt: { on: false }, guard: { change: true, cameras: false, upload: 0 }, fine: {}, finger: {} });
+const settings = load('settings.json', { devices: {}, events: [], jobs: [], outages: [], tests: [], paused: {}, extras: [], rules: [], auto: { on: HA, time: '03:30' }, weekly: { on: true }, month: { limit: 0, day: 1, router: '' }, heal: { on: false, router: '', wait: 10 }, daily: { on: false, time: '21:00' }, mqtt: { on: false }, guard: { change: true, cameras: false, upload: 0 }, fine: {}, finger: {}, services: {}, scan: null, changes: [] });
 // A copy made for someone else (shared.txt) starts empty.
 settings.routers ??= fs.existsSync(path.join(__dirname, 'shared.txt')) ? [] : [
   { id: 'cudy', kind: 'cudy', name: 'Cudy WR3000', address: plainAddress(HA ? OPT.cudy_address : process.env.CUDY || '192.168.10.1') },
@@ -1213,7 +1214,7 @@ async function checkRest() {
     lowFibre[r.id] = v < -26 ? (lowFibre[r.id] || 0) + 1 : v >= -25 ? 0 : lowFibre[r.id] || 0;
     once('fibre-' + r.id, lowFibre[r.id] >= 3, () => alertUser('router', 'Weak fibre signal', clean(r.name) + ' receives ' + v + ' dBm. Check that the fibre cable is not bent or loose. If it stays weak, call your provider.'), () => alertUser('router', 'Fibre signal is good again', clean(r.name) + ': ' + v + ' dBm.'));
   }
-  checkMonth(); await heal();
+  watchConflicts(); checkMonth(); await heal();
   weekly(); daily(); runRules();
   if (HA) await findControls();
   // Wi-Fi that must come back on. Kept on disk, so a restart does not forget it.
@@ -1426,16 +1427,325 @@ function timeline(now = Date.now()) {
   return out.sort((a, b) => b.t - a.t).slice(0, 100).map(x => ({ ...x, name: nameOf(x.mac) }));
 }
 
+// ---------- servers and services: this computer, Proxmox, Tailscale, ad blocker ----------
+// Everything here only reads, except the on and off switch of the ad blocker.
+let lastView = 0;
+const FAST = !!process.env.POLL, SYS = process.env.SYSNET || '/sys/class/net', TS = process.env.TS_URL || 'https://api.tailscale.com';
+const host0 = { name: os.hostname(), ports: [], vlans: [], version: '', updates: null, t: 0, seen: new Map() };
+const px = { t: 0, data: null, error: '', bad: 0, slow: null, last: new Map() }, ts = { t: 0, data: null, error: '' }, ad = { t: 0, data: null, error: '', sid: '' };
+const fromHa = { proxmox: null, dns: null, tailscale: null }, secrets = {};
+const setup0 = n => settings.services[n] || null, round1 = v => Math.round(v * 10) / 10, pctOf = (a, b) => b > 0 ? round1(a / b * 100) : null;
+async function secretOf(n) {
+  if (secrets[n]) return secrets[n]; const l = logins['@' + n]; if (!l) throw new Refused('No key is saved.');
+  try { return secrets[n] = { user: l.user, password: l.secret ? Buffer.from(await dpapi('Unprotect', l.secret), 'base64').toString() : l.password }; } catch { throw new Refused('The saved key can’t be read. Please enter it again.'); }
+}
+// Network sockets of this computer.
+const VPNISH = /tailscale|wireguard|wintun|^wg|^tun|^tap|^ppp|openvpn|surfshark|nordlynx|nordvpn|protonvpn|expressvpn|zerotier|\bvpn\b|tunnel/i;
+async function readPorts() {
+  const now = Date.now(), list = [];
+  if (process.env.SYSNET || process.platform === 'linux') {
+    const rd = (n, f) => fs.promises.readFile(path.join(SYS, n, f), 'utf8').then(x => x.trim(), () => ''), vl = await fs.promises.readFile(process.env.VLANS || '/proc/net/vlan/config', 'utf8').catch(() => ''), ids = new Map([...vl.matchAll(/^(\S+)\s*\|\s*(\d+)\s*\|\s*(\S+)/gm)].map(m => [m[1], [+m[2], m[3]]]));
+    for (const n of (await fs.promises.readdir(SYS).catch(() => [])).sort()) {
+      if (/^(lo|docker|hassio|veth|br-|dummy|sit|ip6)/.test(n)) continue; const real = fs.existsSync(path.join(SYS, n, 'device')), wifi = fs.existsSync(path.join(SYS, n, 'wireless')), kind = VPNISH.test(n) ? 'vpn' : ids.has(n) ? 'vlan' : wifi ? 'wifi' : real ? 'lan' : null; if (!kind) continue;
+      const [state, sp, rx, tx] = await Promise.all([rd(n, 'operstate'), rd(n, 'speed'), rd(n, 'statistics/rx_bytes'), rd(n, 'statistics/tx_bytes')]), v = ids.get(n);
+      list.push({ name: n, kind, on: state === 'up' || (kind === 'vpn' && state === 'unknown'), speed: +sp > 0 ? +sp : null, rx: +rx, tx: +tx, ...(v && { vlan: v[0], over: v[1] }) });
+    }
+  } else if (process.platform === 'win32') {
+    if (now - host0.t < 20000) return;
+    const out = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $s=@{}; Get-NetAdapterStatistics -ErrorAction SilentlyContinue | ForEach-Object { $s[$_.Name]=$_ }; ConvertTo-Json -Compress @(Get-NetAdapter -ErrorAction SilentlyContinue | ForEach-Object { @{ n=$_.Name; d=$_.InterfaceDescription; s=[string]$_.Status; b=[double]$_.ReceiveLinkSpeed; h=[bool]$_.HardwareInterface; m=[string]$_.PhysicalMediaType; v=[int]$_.VlanID; r=[double]$s[$_.Name].ReceivedBytes; t=[double]$s[$_.Name].SentBytes } })"]);
+    let all = []; try { all = [JSON.parse(out)].flat(); } catch { return; }
+    for (const a of all) { const kind = VPNISH.test(a.n + ' ' + a.d) ? 'vpn' : /802\.11|wi-?fi|wireless/i.test(a.m + a.n) && a.h ? 'wifi' : a.h && !/bluetooth/i.test(a.n + a.d) ? 'lan' : null; if (kind) list.push({ name: a.n, kind, on: a.s === 'Up', speed: a.s === 'Up' && a.b > 0 && kind !== 'vpn' ? Math.round(a.b / 1e6) : null, rx: a.r, tx: a.t, ...(a.v > 0 && { vlan: a.v }) }); }
+  }
+  for (const p of list) { const l = host0.seen.get(p.name), per = k => l && now > l.t && p[k] >= l[k] ? (p[k] - l[k]) * 8000 / (now - l.t) : null, wan = { down: per('rx'), up: per('tx') }; host0.seen.set(p.name, { t: now, rx: p.rx, tx: p.tx }); Object.assign(p, p.on ? wan : { down: 0, up: 0 }); delete p.rx; delete p.tx; }
+  Object.assign(host0, { t: now, ports: list });
+}
+// What Home Assistant already knows about Proxmox, Pi-hole, AdGuard Home and Tailscale.
+const FIND_SERVICES = `{% set ns = namespace(o=[]) %}{% for g in ['proxmoxve','pi_hole','adguard','tailscale'] %}{% for e in integration_entities(g) if e.split('.')[0] in ['sensor','binary_sensor','switch','update'] and states[e] is not none %}{% set d = device_id(e) %}{% set ns.o = ns.o + [[g, e, states(e), (state_attr(e,'unit_of_measurement') or '') | string, (d or '') | string, (device_attr(d,'name_by_user') or device_attr(d,'name') or '') | string if d else '', (device_attr(d,'model') or '') | string if d else '', (device_attr(d,'configuration_url') or '') | string if d else '']] %}{% endfor %}{% endfor %}{{ {'list': ns.o, 'updates': states.update | selectattr('state','eq','on') | list | count} | to_json }}`;
+const numOf = s => s == null || s === '' || !Number.isFinite(+s) ? null : +s;
+function sortHa(list) {
+  const by = g => { const m = new Map(); for (const [, id, state, unit, d, name, model, url] of list.filter(x => x[0] === g)) { if (!m.has(d)) m.set(d, { name, model, url, e: [] }); m.get(d).e.push({ id, state, unit }); } return [...m.values()]; };
+  const pick = (d, re) => d.e.find(x => re.test(x.id)), val = (d, re) => numOf(pick(d, re)?.state), since = d => { const t = Date.parse(pick(d, /^sensor\..*_uptime$/)?.state || ''); return Number.isFinite(t) ? Math.max(0, Math.round((Date.now() - t) / 1000)) : null; };
+  const gone = d => d.e.every(x => x.state === 'unavailable'), p = by('proxmoxve'), up = d => { const s = pick(d, /^binary_sensor\..*_status$/)?.state ?? pick(d, /^sensor\..*_status$/)?.state; return ['on', 'online', 'running'].includes(s); }, part = d => ({ name: d.name, on: !gone(d) && up(d), cpu: val(d, /_cpu_usage$/), mem: val(d, /_memory_usage_percentage$/), uptime: since(d) });
+  const store = d => val(d, /_storage_usage_percentage$/), nodes = p.filter(d => /node/i.test(d.model));
+  fromHa.proxmox = p.length ? { nodes: nodes.map(d => ({ ...part(d), update: pick(d, /^update\./)?.state === 'on' })), vms: p.filter(d => /^(vm|container|lxc|qemu)/i.test(d.model)).map(d => ({ ...part(d), type: /vm|qemu/i.test(d.model) ? 'vm' : 'container', down: null, up: null })), stores: p.filter(d => store(d) != null || /storage/i.test(d.model)).map(d => ({ name: d.name.replace(/^Storage \((.*)\)$/, '$1'), used: store(d) })), away: nodes.length > 0 && nodes.every(gone) } : null;
+  try { px.haHost = new URL(p.find(d => d.url)?.url).hostname; } catch { px.haHost = ''; }
+  const pi = by('pi_hole').find(d => pick(d, /blocked/)), ag = by('adguard').find(d => pick(d, /quer/)), one = pi || ag, sw = pi ? by('pi_hole').flatMap(d => d.e).find(x => x.id.startsWith('switch.')) : ag && ag.e.find(x => /^switch\..*_protection$/.test(x.id));
+  fromHa.dns = one ? { kind: pi ? 'pihole' : 'adguard', on: sw ? sw.state === 'on' : null, sw: sw?.id || '', timer: null, away: gone(one), total: val(one, pi ? /dns_queries(_today)?$/ : /_dns_queries$/), blocked: val(one, pi ? /ads_blocked(_today)?$/ : /_dns_queries_blocked$/), percent: val(one, pi ? /percentage/ : /_blocked_ratio$/), clients: val(one, /clients/), lists: val(one, /domains_(being_)?blocked/) } : null;
+  const t = by('tailscale'); fromHa.tailscale = t.length ? t.map(d => { const seen = Date.parse(pick(d, /_last_seen$/)?.state || ''); return { name: d.name, os: d.model, ip: pick(d, /_ip_address$/)?.state || '', on: Number.isFinite(seen) && Date.now() - seen < 300000, last: Number.isFinite(seen) ? seen : null, exit: false, routes: 0, update: d.e.some(x => /update|client$/.test(x.id) && x.state === 'on'), expires: null }; }) : null;
+}
+async function readHa() {
+  try { host0.version = String(JSON.parse(await ha('/config')).version || ''); } catch {}
+  try { const r = JSON.parse(await ha('/template', { template: FIND_SERVICES })); if (Array.isArray(r.list)) sortHa(r.list); host0.updates = Number.isInteger(r.updates) ? r.updates : null; } catch (e) { console.error('Services:', e.message); }
+}
+// Proxmox makes its own certificate. It is remembered the first time, and the key is only sent to that same server.
+function pveSocket(address, pin) {
+  const [h, p] = address.split(':');
+  return new Promise((done, fail) => { const c = tls.connect({ host: h, port: +(p || 8006), rejectUnauthorized: false }, () => { const f = c.getPeerCertificate().fingerprint256 || ''; if (pin && f !== pin) { c.destroy(); return fail(new Refused('The certificate of this Proxmox server changed, so the key was not sent. If you renewed it, connect again with the key.')); } c.setTimeout(0); done([c, f]); }); c.setTimeout(6000, () => { c.destroy(); fail(new Error('Proxmox did not answer')); }); c.on('error', fail); });
+}
+async function pveGet(address, pin, key, p) {
+  const [c, print] = await pveSocket(address, pin);
+  const [code, body] = await new Promise((done, fail) => { const q = https.request({ createConnection: () => c, host: address.split(':')[0], path: '/api2/json' + p, headers: { Authorization: `PVEAPIToken=${key.user}=${key.password}`, Connection: 'close' } }, async r => { let b = ''; try { for await (const x of r) if ((b += x).length > 4e6) throw new Error('too much'); done([r.statusCode, b]); } catch (e) { fail(e); } }); q.setTimeout(8000, () => q.destroy(new Error('Proxmox did not answer'))); q.on('error', fail); q.end(); });
+  if (code === 401) throw new Refused('Proxmox did not accept this key. Check the token ID and the secret.'); if (code === 403) throw new Refused('This key may not read Proxmox. Give it the role PVEAuditor on the path /.'); if (code !== 200) throw new Error('Proxmox answered ' + code);
+  return { data: JSON.parse(body).data, print };
+}
+async function pveRead(address, pin, key) {
+  const { data, print } = await pveGet(address, pin, key, '/cluster/resources'), get = p => pveGet(address, print, key, p).then(x => x.data, () => null), now = Date.now(), seen = new Map();
+  if (!data?.length) throw new Refused('The key works, but it shows nothing. Give it the role PVEAuditor on the path /.');
+  const nodes = data.filter(x => x.type === 'node'), guests = data.filter(x => ['qemu', 'lxc'].includes(x.type) && !x.template);
+  if (!px.slow || px.slow.for !== address || now - px.slow.t > (FAST ? 1000 : 300000)) {
+    const nets = [], macs = {}, tags = {};
+    for (const n of nodes.slice(0, 8)) for (const i of await get(`/nodes/${encodeURIComponent(n.node)}/network`) || []) nets.push({ node: n.node, name: String(i.iface), type: String(i.type), on: !!i.active, address: String(i.cidr || i.address || ''), ports: String(i.bridge_ports || i.slaves || i.ovs_ports || ''), aware: !!i.bridge_vlan_aware, vlan: +(i['vlan-id'] || i.ovs_tag || /\.(\d+)$/.exec(i.iface)?.[1] || 0) || null, over: String(i['vlan-raw-device'] || '') });
+    for (const g of guests.slice(0, 60)) { const c = await get(`/nodes/${encodeURIComponent(g.node)}/${g.type}/${+g.vmid}/config`) || {}; for (const [k, v] of Object.entries(c)) if (/^net\d+$/.test(k)) { const m = /([0-9a-f]{2}:){5}[0-9a-f]{2}/i.exec(v), tag = /tag=(\d+)/.exec(v); if (m) macs[m[0].toUpperCase()] = g.id; if (tag) (tags[g.id] ??= []).push(+tag[1]); } }
+    px.slow = { t: now, for: address, nets, macs, tags };
+  }
+  const flow = (x, k) => { const l = px.last.get(x.id); return l && now > l.t && x[k] >= l[k] ? (x[k] - l[k]) * 8000 / (now - l.t) : null; };
+  const out = { nodes: nodes.map(n => ({ name: n.node, on: n.status === 'online', cpu: n.cpu == null ? null : round1(n.cpu * 100), mem: pctOf(n.mem, n.maxmem), uptime: n.uptime ?? null, update: false })),
+    vms: guests.map(g => { seen.set(g.id, { t: now, netin: g.netin, netout: g.netout }); const on = g.status === 'running'; return { name: g.name || g.id, type: g.type === 'qemu' ? 'vm' : 'container', on, cpu: on && g.cpu != null ? round1(g.cpu * 100) : null, mem: on ? pctOf(g.mem, g.maxmem) : null, uptime: on ? g.uptime ?? null : null, down: on ? flow(g, 'netin') : 0, up: on ? flow(g, 'netout') : 0, vlans: px.slow.tags[g.id] || [] }; }),
+    stores: data.filter(x => x.type === 'storage').map(x => ({ name: x.storage + (nodes.length > 1 ? ' (' + x.node + ')' : ''), used: pctOf(x.disk, x.maxdisk) })), nets: px.slow.nets, macs: px.slow.macs };
+  px.last = seen; return { out, print };
+}
+async function tsRead(key) {
+  let bearer = key.password;
+  if (key.user) {
+    if (!ts.token || ts.until < Date.now()) { const r = await fetch(TS + '/api/v2/oauth/token', { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000), body: new URLSearchParams({ client_id: key.user, client_secret: key.password }) }); if (!r.ok) throw r.status < 500 ? new Refused('Tailscale did not accept this client ID and secret.') : new Error('Tailscale answered ' + r.status); const t = await r.json(); ts.token = t.access_token; ts.until = Date.now() + Math.max(60, (t.expires_in || 3600) - 300) * 1000; }
+    bearer = ts.token;
+  }
+  const r = await fetch(TS + '/api/v2/tailnet/-/devices?fields=all', { redirect: 'error', signal: AbortSignal.timeout(10000), headers: { Authorization: 'Bearer ' + bearer } });
+  if ([401, 403].includes(r.status)) { ts.token = ''; throw new Refused(r.status === 401 ? 'Tailscale did not accept this key. It may have expired.' : 'This key may not read devices. It needs the scope devices:core:read.'); } if (!r.ok) throw new Error('Tailscale answered ' + r.status);
+  return ((await r.json()).devices || []).slice(0, 200).map(d => { const last = Date.parse(d.lastSeen || ''), routes = d.enabledRoutes || [], exit = routes.some(x => x === '0.0.0.0/0' || x === '::/0'), ends = d.keyExpiryDisabled ? NaN : Date.parse(d.expires || '');
+    return { name: String(d.name || d.hostname || 'Device').split('.')[0].slice(0, 60), os: String(d.os || '').slice(0, 20), ip: (d.addresses || []).find(x => net.isIPv4(x)) || '', on: d.connectedToControl ?? (Number.isFinite(last) && Date.now() - last < 300000), last: Number.isFinite(last) ? last : null, exit, routes: routes.filter(x => !/^(0\.0\.0\.0|::)\/0$/.test(x)).length, update: !!d.updateAvailable, expires: Number.isFinite(ends) && ends > 0 ? ends : null }; }).sort((a, b) => b.on - a.on || a.name.localeCompare(b.name));
+}
+async function piCall(address, p, body, sid) { const r = await fetch('http://' + address + '/api/' + p, { method: body ? 'POST' : 'GET', redirect: 'manual', signal: AbortSignal.timeout(8000), headers: { ...(body && { 'Content-Type': 'application/json' }), ...(sid && { 'X-FTL-SID': sid }) }, ...(body && { body: JSON.stringify(body) }) }); return { code: r.status, data: await r.json().catch(() => null) }; }
+async function piReady(address, key) {
+  if (ad.sid) return ad.sid; const hello = await piCall(address, 'auth'); if (!hello.data?.session) throw new Refused('No Pi-hole 6 answers here, so the password was not sent. For an older Pi-hole, add the Pi-hole integration in Home Assistant.');
+  if (hello.data.session.valid) return ad.sid = 'none'; const r = await piCall(address, 'auth', { password: key.password }); if (!r.data?.session?.valid) throw new Refused(r.data?.session?.totp ? 'This Pi-hole asks for a second code. Make an app password in Pi-hole and use that.' : r.code === 429 ? 'Pi-hole asks to wait. Try again in a minute.' : 'Pi-hole did not accept this password.'); return ad.sid = r.data.session.sid || 'none';
+}
+async function adCall(x, key, p, body) {
+  if (x.kind === 'adguard') { const r = await fetch('http://' + x.address + '/control/' + p, { method: body ? 'POST' : 'GET', redirect: 'manual', signal: AbortSignal.timeout(8000), headers: { Authorization: 'Basic ' + Buffer.from(key.user + ':' + key.password).toString('base64'), ...(body && { 'Content-Type': 'application/json' }) }, ...(body && { body: JSON.stringify(body) }) }); if ([401, 403].includes(r.status)) throw new Refused('AdGuard Home did not accept this login.'); if (!r.ok) throw new Error('AdGuard Home answered ' + r.status); return body ? {} : r.json(); }
+  for (let n = 0; ; n++) { const sid = await piReady(x.address, key), r = await piCall(x.address, p, body, sid === 'none' ? '' : sid); if (r.code === 401 && !n) { ad.sid = ''; continue; } if (r.code !== 200) throw new Error('Pi-hole answered ' + r.code); return r.data; }
+}
+async function adRead(x, key) {
+  if (x.kind === 'adguard') { const s = await adCall(x, key, 'status'), n = await adCall(x, key, 'stats'); if (typeof s.protection_enabled !== 'boolean') throw new Refused('No AdGuard Home answers at this address.'); return { kind: 'adguard', on: s.protection_enabled, timer: s.protection_disabled_duration > 0 ? Math.round(s.protection_disabled_duration / 1000) : null, total: n.num_dns_queries ?? null, blocked: n.num_blocked_filtering ?? null, percent: pctOf(n.num_blocked_filtering, n.num_dns_queries), clients: null, lists: null }; }
+  const n = await adCall(x, key, 'stats/summary'), b = await adCall(x, key, 'dns/blocking'); return { kind: 'pihole', on: b.blocking === 'enabled', timer: b.timer > 0 ? Math.round(b.timer) : null, total: n.queries?.total ?? null, blocked: n.queries?.blocked ?? null, percent: n.queries?.percent_blocked == null ? null : round1(n.queries.percent_blocked), clients: n.clients?.active ?? null, lists: n.gravity?.domains_being_blocked ?? null };
+}
+async function setAd(on, mins) {
+  if (!on && !(mins >= 0 && mins <= 1440)) throw new Refused('Choose a time up to 24 hours.'); const x = setup0('dns');
+  if (x) { const key = await secretOf('dns'); await adCall(x, key, x.kind === 'adguard' ? 'protection' : 'dns/blocking', x.kind === 'adguard' ? { enabled: on, ...(!on && mins && { duration: mins * 60000 }) } : { blocking: on, timer: !on && mins ? mins * 60 : null }); ad.t = 0; await readAd(); return ad.data?.on === on; }
+  const h = fromHa.dns; if (!HA || !h?.sw) throw new Refused('Connect your ad blocker first.'); if (!on && mins) throw new Refused('With the Home Assistant integration, blocking can only be turned off until you turn it on. Connect the ad blocker here to use a time.');
+  await turn(h.sw, on); await nap(FAST ? 50 : 1500); await readHa(); return fromHa.dns?.on === on;
+}
+// Reads one service. After a refusal it stops until a new key is entered, so nothing gets locked.
+async function readOne(st, name, read) {
+  const x = setup0(name); if (!x || st.stop) return; st.t = Date.now();
+  try { const d = await read(x, await secretOf(name)); if (setup0(name) !== x) return; st.data = d; st.error = ''; st.good = Date.now(); }
+  catch (e) { if (setup0(name) !== x) return; if (e instanceof Refused) st.stop = true; else if (!st.error) console.error(name + ':', e.message); st.error = e instanceof Refused ? e.message : 'Not reachable. Trying again…'; st.failed ||= Date.now(); }
+  if (!st.error) st.failed = 0;
+}
+const readPve = () => readOne(px, 'proxmox', async (x, key) => (await pveRead(x.address, x.print, key)).out), readTs = () => readOne(ts, 'tailscale', (x, key) => tsRead(key)), readAd = () => readOne(ad, 'dns', adRead);
+let serving = false, haAt = 0;
+async function services() {
+  if (serving) return; serving = true; const now = Date.now(), watched = now - lastView < 20000, due = (t, a, b) => now - t >= (FAST ? 300 : watched ? a : b);
+  try {
+    const jobs = []; if (due(host0.t, 2500, 60000)) jobs.push(readPorts()); if (HA && due(haAt, 15000, 60000)) { haAt = now; jobs.push(readHa()); }
+    if (due(px.t, 6000, 60000)) jobs.push(readPve()); if (due(ts.t, 60000, 300000)) jobs.push(readTs()); if (due(ad.t, 10000, 60000)) jobs.push(readAd());
+    await Promise.all(jobs.map(j => j.catch(e => console.error('Services:', e.message)))); watchServices();
+  } finally { serving = false; }
+}
+const proxmoxNow = () => setup0('proxmox') ? px.data : fromHa.proxmox, dnsNow = () => setup0('dns') ? ad.data : fromHa.dns, tailNow = () => setup0('tailscale') ? ts.data : fromHa.tailscale, away = {};
+function watchServices(now = Date.now()) {
+  const wait = FAST ? 700 : 120000, off = (key, bad, title, text, back) => { if (bad) away[key] ||= now; else delete away[key]; once(key, !!bad && now - away[key] >= wait, () => alertUser('server', title, text), () => alertUser('server', back, clock())); };
+  const p = proxmoxNow(), d = dnsNow();
+  if (p || px.failed) { off('pve', setup0('proxmox') ? !!px.failed && !px.stop : p?.away, 'Proxmox is not answering', 'The server may be off or not connected.', 'Proxmox is answering again'); if (p && !px.error && !p.away) { for (const n of p.nodes) off('node-' + n.name, !n.on, 'Proxmox server ' + clean(n.name) + ' is offline', 'Check its power and network cable.', 'Proxmox server ' + clean(n.name) + ' is back'); for (const s of p.stores) if (s.used != null) { const key = 'store-' + s.name; once(key, s.used >= 90 || (!!told[key] && s.used >= 85), () => alertUser('server', 'Storage ' + clean(s.name) + ' is nearly full', s.used + '% is used. Virtual machines can stop when it is full.')); } } }
+  if (d || ad.failed) off('dns', setup0('dns') ? !!ad.failed && !ad.stop : d?.away, 'The ad blocker is not answering', 'Devices that use it for DNS may have no internet.', 'The ad blocker is answering again');
+  for (const [st, what] of [[px, 'Proxmox'], [ts, 'Tailscale'], [ad, 'Ad blocker']]) once('key-' + what, !!st.stop, () => alertUser('server', what + ': the key no longer works', st.error));
+  // Only devices others depend on: exit nodes and those that share a network.
+  if (!ts.error) for (const x of tailNow() || []) if (x.exit || x.routes) off('ts-' + x.name, !x.on, 'Tailscale: ' + clean(x.name) + ' is offline', 'Your other devices can’t go through it now.', 'Tailscale: ' + clean(x.name) + ' is back');
+}
+async function changeService(b) {
+  const n = b.service; if (!['proxmox', 'tailscale', 'dns'].includes(n)) throw new Refused('Bad request.'); const st = { proxmox: px, tailscale: ts, dns: ad }[n], reset = () => { Object.assign(st, { t: 0, data: null, error: '', stop: false, failed: 0, slow: null, sid: '', token: '', last: new Map() }); delete secrets[n]; };
+  if (b.action === 'remove') { delete settings.services[n]; delete logins['@' + n]; store('logins.json', logins); reset(); saveSettings(); return {}; }
+  const address = plainAddress(b.address), user = String(b.user || '').trim().slice(0, 120), password = String(b.password || '').trim().slice(0, 300), key = { user, password }; if (!canSave) throw new Refused('Keys can’t be saved safely on this computer.');
+  if (n !== 'tailscale' && !homeAddress(address)) throw new Refused('Enter a home network address, such as 192.168.1.10.');
+  if (n === 'proxmox' && !/^[^\s@!=]+@[^\s@!=]+![^\s@!=]+$/.test(user)) throw new Refused('The token ID looks like name@pve!mynetwork.'); if (/[^\x21-\x7e]/.test(n === 'dns' ? '' : user + password)) throw new Refused('The key has a character that does not belong there.');
+  if (!password && !(n === 'dns' && b.kind !== 'adguard')) throw new Refused('Enter the key.'); if (n === 'tailscale' && !user && !/^tskey-/.test(password)) throw new Refused('A Tailscale key starts with tskey-.');
+  const x = { ...(n !== 'tailscale' && { address }), ...(n === 'dns' && { kind: b.kind === 'adguard' ? 'adguard' : 'pihole' }) }; let data;
+  const before = { sid: ad.sid, token: ts.token, slow: px.slow }; ad.sid = ''; ts.token = '';
+  try { if (n === 'proxmox') { const r = await pveRead(address, '', key); x.print = r.print; data = r.out; } else data = n === 'tailscale' ? await tsRead(key) : await adRead(x, key); }
+  catch (e) { Object.assign(ad, { sid: before.sid }); ts.token = before.token; px.slow = before.slow; if (e instanceof Refused) throw e; console.error(n + ':', e.message); throw new Refused(n === 'tailscale' ? 'Tailscale could not be reached. Is the internet working?' : 'Nothing answered at this address. Check it and try again.'); }
+  const sid = ad.sid, token = ts.token; await saveLogin('@' + n, user, password); reset(); if (n === 'dns') ad.sid = sid; if (n === 'tailscale') ts.token = token; settings.services[n] = x; Object.assign(st, { data, t: Date.now(), good: Date.now() }); saveSettings(); return {};
+}
+// VPN connections that this computer or a router reports.
+function vpns() {
+  const out = host0.ports.filter(p => p.kind === 'vpn').map(p => ({ where: '', name: p.name, on: p.on, down: p.down, up: p.up }));
+  for (const r of settings.routers) { const a = active[r.id]; if (!a?.data || a.error) continue; for (const g of a.data.details || []) { const get = re => g.items.find(i => re.test(i[0]))?.[1] || ''; if (r.kind === 'openwrt' ? /^(wireguard|openvpn|pptp|l2tp|sstp|vpnc|openconnect)$/i.test(get(/^Type$/)) : /\bvpn\b|wireguard|openvpn/i.test(g.title)) { const st = get(/status|state|^vpn/i); out.push({ where: r.id, name: g.title.replace(/^Network: /, ''), on: /^(up|connected|on|enabled|running)/i.test(st), text: st, down: null, up: null }); } } }
+  return out;
+}
+function vlanList() {
+  const out = host0.ports.filter(p => p.vlan).map(p => ({ where: '', id: p.vlan, name: p.name, ports: p.over || '' })), ask = [];
+  for (const r of settings.routers) { const v = active[r.id]?.data?.vlans; if (v) out.push(...v.map(x => ({ where: r.id, ...x }))); ask.push([r.id, !!v]); }
+  const p = proxmoxNow(); for (const x of p?.nets || []) if (x.vlan) out.push({ where: 'proxmox', id: x.vlan, name: x.name, ports: x.over }); for (const g of p?.vms || []) for (const t of g.vlans || []) out.push({ where: 'proxmox', id: t, name: g.name, ports: '' });
+  return { list: out, ask, bridges: (p?.nets || []).filter(x => x.type === 'bridge').map(x => ({ name: x.name, aware: x.aware })), proxmox: !!p?.nets };
+}
+// Virtual machines hang behind the Proxmox server in the data flow. Address -> address of the server.
+function behind() {
+  const p = proxmoxNow(), ip = setup0('proxmox')?.address.split(':')[0] || px.haHost, out = new Map(); if (!p || !ip) return out; const box = Object.entries(usage.known).filter(([, x]) => x.ip === ip).sort((a, b) => b[1].last - a[1].last)[0]?.[0]; if (!box) return out;
+  for (const m of Object.keys(p.macs || {})) out.set(m, box); if (HA && !p.macs && /qemu|kvm|proxmox/i.test(dmi)) for (const m of ownMacs()) out.set(m, box); out.delete(box); return out;
+}
+const dmi = (() => { try { return fs.readFileSync(process.env.DMI || '/sys/class/dmi/id/sys_vendor', 'utf8'); } catch { return ''; } })();
+const serversNow = any => !any ? null : { host: { name: host0.name, version: host0.version, updates: host0.updates, uptime: Math.round(os.uptime()), memory: Math.round((1 - os.freemem() / os.totalmem()) * 100), ports: host0.ports },
+  proxmox: { set: !!setup0('proxmox'), address: setup0('proxmox')?.address || '', error: px.error, ...proxmoxNow(), macs: undefined, has: !!proxmoxNow() }, tailscale: { set: !!setup0('tailscale'), error: ts.error, devices: tailNow() || null },
+  dns: { set: !!setup0('dns'), address: setup0('dns')?.address || '', error: ad.error, ...dnsNow(), sw: undefined, has: !!dnsNow(), canTime: !!setup0('dns') }, vpn: vpns(), vlans: vlanList() };
+
+// ---------- network scanner: only your own home network, only when you ask ----------
+let makers = null;
+function makerOf(mac) {
+  if (parseInt(mac.slice(1, 2), 16) & 2) return 'Private address';
+  if (!makers) { makers = new Map(); try { for (const l of fs.readFileSync(path.join(__dirname, 'makers.txt'), 'utf8').split('\n')) { const i = l.indexOf('|'); if (i > 0) for (const p of l.slice(i + 1).trim().match(/.{6}/g) || []) makers.set(p, l.slice(0, i)); } } catch {} }
+  return makers.get(mac.replace(/:/g, '').slice(0, 6)) || '';
+}
+const SCANPORTS = { 21: 'FTP', 22: 'SSH', 23: 'Telnet', 53: 'DNS', 80: 'Web page', 443: 'Secure web page', 445: 'File sharing', 554: 'Camera video', 631: 'Printing', 1883: 'MQTT', 2323: 'Telnet', 3389: 'Remote Desktop', 5900: 'Screen sharing', 6053: 'ESPHome', 8006: 'Proxmox', 8080: 'Web page', 8123: 'Home Assistant', 8443: 'Secure web page', 9100: 'Printer', 32400: 'Plex' };
+const scanPorts = process.env.PORTS ? process.env.PORTS.split(',').map(Number) : Object.keys(SCANPORTS).map(Number), look = { busy: false, step: '', done: 0 };
+const tap = (ip, port, ms) => new Promise(done => { const c = net.connect({ host: ip, port }), end = v => { c.destroy(); done(v); }; c.setTimeout(ms, () => end(false)); c.on('error', () => end(false)); c.on('connect', () => end(true)); });
+// Two devices on one address: the address keeps changing its owner between two cards.
+const owners = new Map();
+function noteOwner(ip, mac, now = Date.now()) { const h = owners.get(ip) || []; if (h.at(-1)?.mac === mac) h.at(-1).t = now; else h.push({ mac, t: now }); while (h.length > 6 || (h.length && now - h[0].t > 900000)) h.shift(); owners.set(ip, h); }
+function conflicts() {
+  const out = new Map(); for (const [ip, h] of owners) if (h.length >= 3 && new Set(h.map(x => x.mac)).size < h.length) out.set(ip, [...new Set(h.map(x => x.mac))]);
+  for (const r of settings.routers) { const at = new Map(); for (const d of active[r.id]?.data?.devices || []) if (isMac(d.mac) && homeAddress(d.ip)) at.set(d.ip, [...(at.get(d.ip) || []), d.mac]); for (const [ip, m] of at) if (new Set(m).size > 1) out.set(ip, [...new Set([...(out.get(ip) || []), ...m])]); }
+  return [...out].map(([ip, macs]) => ({ ip, macs }));
+}
+const twice = {};
+function watchConflicts() { const now = conflicts(); for (const k in twice) if (!now.some(x => x.ip === k)) delete twice[k]; for (const x of now) { twice[x.ip] = (twice[x.ip] || 0) + 1; once('ip-' + x.ip, twice[x.ip] >= 3, () => alertUser('security', 'Two devices use the address ' + x.ip, x.macs.map(m => nameOf(m, known(m)) + ' (' + m + ')').join('\n') + '\nBoth can lose the connection now and then. Restart them, or give one a fixed address on the router.')); } }
+const ownNets = () => process.env.ARP ? ['127.0.0'] : [...new Set(Object.entries(os.networkInterfaces()).filter(([n]) => !/docker|hassio|veth|^br-|vEthernet|virtualbox|vmware|wsl/i.test(n) && !VPNISH.test(n)).flatMap(([, l]) => l).filter(i => i.family === 'IPv4' && !i.internal && homeAddress(i.address)).map(i => i.address.split('.').slice(0, 3).join('.')))].slice(0, 4);
+async function scanAll(can) {
+  Object.assign(look, { busy: true, step: 'Looking for devices', done: 0 });
+  try {
+    const bases = ownNets(), at = new Map(), put = (ip, mac, name) => { if (homeAddress(ip) && isMac(mac)) at.set(mac, { ip, mac, name: name || at.get(mac)?.name || '' }); };
+    for (const r of settings.routers) if (can(r.id)) for (const d of active[r.id]?.data?.devices || []) put(d.ip, d.mac, d.name);
+    if (!process.env.ARP) for (const b of bases) { await sweep(b + '.1'); look.done += .15 / bases.length; } await nap(FAST ? 50 : 1500);
+    for (const [ip, mac] of await neighbours()) if (bases.includes(ip.split('.').slice(0, 3).join('.'))) { put(ip, mac); noteOwner(ip, mac); }
+    for (const [n, l] of Object.entries(os.networkInterfaces())) for (const i of l) if (i.family === 'IPv4' && !i.internal && bases.includes(i.address.split('.').slice(0, 3).join('.')) && !/docker|hassio|veth/.test(n)) put(i.address, i.mac.toUpperCase(), HA ? 'Home Assistant' : os.hostname());
+    Object.assign(look, { step: 'Reading names', done: .25 }); const list = [...at.values()].slice(0, 400), byIp = new Map(settings.routers.map(r => [host(r), r.name])), px0 = setup0('proxmox')?.address.split(':')[0] || px.haHost;
+    const ask = new dns.promises.Resolver({ timeout: 1200, tries: 1 }); try { ask.setServers(bases.map(b => settings.routers.map(host).find(h => h.startsWith(b + '.'))).filter(Boolean)); } catch {}
+    for (let i = 0; i < list.length; i += 24) await Promise.all(list.slice(i, i + 24).map(async x => { x.name = settings.devices[x.mac]?.name || byIp.get(x.ip) || (x.ip === px0 ? 'Proxmox' : '') || (x.name !== 'Unknown' && x.name) || known(x.mac)?.name || ''; if (!x.name && !FAST) { const n = (await ask.reverse(x.ip).catch(() => []))[0]?.split('.')[0]; if (n && !/^\d+$/.test(n)) x.name = n; } x.name = clean(x.name); x.maker = makerOf(x.mac); x.open = []; }));
+    Object.assign(look, { step: 'Checking services', done: .35 }); const todo = scanPorts.flatMap(port => list.map(x => [x, port])), all = todo.length || 1; let n = 0;
+    await Promise.all([...Array(120)].map(async () => { for (let j; (j = todo.shift());) { if (await tap(j[0].ip, j[1], 1200)) j[0].open.push(j[1]); look.done = .35 + .65 * ++n / all; } }));
+    for (const x of list) x.open.sort((a, b) => a - b); list.sort((a, b) => num4(a.ip) - num4(b.ip));
+    const old = settings.scan, changes = [], was = new Map((old?.list || []).map(x => [x.mac, x])), now = new Set(list.map(x => x.mac)), sameNet = old && old.nets.join() === bases.join();
+    if (sameNet) { for (const x of list) { const o = was.get(x.mac); if (!o) { changes.push({ kind: 'new', mac: x.mac, ip: x.ip, name: x.name, ports: x.open }); continue; } const more = x.open.filter(p => !o.open.includes(p)), less = o.open.filter(p => !x.open.includes(p)); if (more.length) changes.push({ kind: 'opened', mac: x.mac, ip: x.ip, name: x.name, ports: more }); if (less.length) changes.push({ kind: 'closed', mac: x.mac, ip: x.ip, name: x.name, ports: less }); if (o.ip !== x.ip) changes.push({ kind: 'moved', mac: x.mac, ip: x.ip, name: x.name, from: o.ip }); } for (const o of old.list) if (!now.has(o.mac)) changes.push({ kind: 'gone', mac: o.mac, ip: o.ip, name: o.name }); }
+    settings.scan = { t: Date.now(), nets: bases, list, changes, before: sameNet ? old.t : 0 }; saveSettings();
+  } finally { look.busy = false; }
+}
+const scanView = () => ({ busy: look.busy, step: look.step, done: look.done, nets: look.busy ? [] : ownNets().map(b => b + '.x'), t: settings.scan?.t || 0, before: settings.scan?.before || 0, list: settings.scan?.list || [], changes: settings.scan?.changes || [], conflicts: conflicts(), names: SCANPORTS });
+
+// ---------- tools: ping, route, DNS check, wake a computer ----------
+let tool = { busy: false };
+const goodHost = h => h.length <= 253 && /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/i.test(h) && (!/^[\d.]+$/.test(h) || net.isIPv4(h));
+const lineBy = (cmd, args, each, ms) => new Promise(done => { const p = spawn(cmd, args, { windowsHide: true, timeout: ms }); let rest = ''; p.stdout.on('data', c => { const l = (rest + c).split(/\r?\n/); rest = l.pop(); l.forEach(each); }); p.on('error', () => done(false)); p.on('close', () => { if (rest) each(rest); done(true); }); });
+async function runTool(b) {
+  const kind = b.tool; if (tool.busy) throw new Refused('Another check is still running.');
+  if (kind === 'wake') {
+    const mac = String(b.mac || '').toUpperCase().replace(/-/g, ':'); if (!isMac(mac)) throw new Refused('Choose a device, or enter its MAC address.'); const pkt = Buffer.concat([Buffer.alloc(6, 255), ...Array(16).fill(Buffer.from(mac.replace(/:/g, ''), 'hex'))]), to = process.env.WAKE_TO ? [process.env.WAKE_TO.split(':')] : ['255.255.255.255', ...ownNets().map(x => x + '.255')].map(x => [x, 9]);
+    await new Promise((done, fail) => { const s = dgram.createSocket('udp4'); s.on('error', fail); s.bind(0, () => { s.setBroadcast(true); let left = to.length * 2; for (let i = 0; i < 2; i++) for (const [h, p] of to) s.send(pkt, +p, h, () => { if (!--left) { s.close(); done(); } }); }); }).catch(() => { throw new Refused('The wake signal could not be sent.'); });
+    logIt('Wake signal sent to ' + nameOf(mac, known(mac))); return { message: 'Wake signal sent. The computer needs a cable and Wake on LAN turned on. It can take a minute.' };
+  }
+  const target = String(b.target || '').trim().replace(/^https?:\/\//i, '').replace(/[/:?#].*$/, ''); if (!['ping', 'route', 'dns'].includes(kind)) throw new Refused('Bad request.'); if (!goodHost(target)) throw new Refused('Enter a website or an address, such as example.com or 192.168.1.1.');
+  const t = tool = { busy: true, kind, target, rows: [], note: '', t: Date.now() }, win = process.platform === 'win32', time = l => { const m = /(<|=)?\s*([\d.,]+)\s*ms/i.exec(l); return m ? +m[2].replace(',', '.') : null; };
+  (async () => {
+    if (kind === 'ping') { const sent = 5, ran = await lineBy('ping', win ? ['-4', '-n', String(sent), '-w', '1500', target] : ['-c', String(sent), '-W', '2', target], l => { if (/ttl=/i.test(l)) t.rows.push({ ms: time(l) }); }, 20000); t.sent = sent; t.note = !ran ? 'Ping is not available here.' : t.rows.length ? '' : 'No answer. The address may be wrong, off, or set not to answer.'; }
+    if (kind === 'route') { const ran = await lineBy(win ? 'tracert' : 'traceroute', win ? ['-4', '-d', '-h', '20', '-w', '800', target] : ['-n', '-m', '20', '-w', '1', '-q', '1', target], l => { const m = /^\s*(\d+)\s+(.*)$/.exec(l); if (!m || /^traceroute/i.test(l)) return; const ip = m[2].match(/\d+\.\d+\.\d+\.\d+/g)?.at(-1) || ''; t.rows.push({ n: +m[1], ip, ms: ip ? time(m[2]) : null, name: ip ? clean(settings.routers.find(r => host(r) === ip)?.name) : '' }); }, 75000); while (t.rows.length > 1 && !t.rows.at(-1).ip && !t.rows.at(-2).ip) t.rows.pop(); t.note = !ran ? 'This check is not available here.' : t.rows.length ? '' : 'The name was not found, or nothing answered.'; }
+    if (kind === 'dns') { const list = process.env.DNS_SERVERS ? process.env.DNS_SERVERS.split(',').map(x => [x, x]) : [...settings.routers.slice(0, 3).map(r => [r.name, host(r)]), ...(setup0('dns') ? [['Ad blocker', setup0('dns').address.split(':')[0]]] : []), ['Cloudflare', '1.1.1.1'], ['Google', '8.8.8.8']]; t.rows = await Promise.all(list.map(async ([name, ip]) => { const r = new dns.promises.Resolver({ timeout: 2500, tries: 1 }); r.setServers([ip]); const from = performance.now(); try { const a = await r.resolve4(target); return { name, ip, ms: round1(performance.now() - from), answer: a.slice(0, 4), blocked: a.every(x => x === '0.0.0.0') }; } catch (e) { return { name, ip, ms: null, answer: [], why: e.code === 'ENOTFOUND' || e.code === 'ENODATA' ? 'Name not found' : 'No answer' }; } })); }
+  })().catch(e => { console.error('Tool:', e.message); t.note = 'This check did not work.'; }).finally(() => { t.busy = false; t.took = Date.now() - t.t; });
+  return {};
+}
+
+// ---------- full access: settings of an OpenWrt router ----------
+// Off until you turn it on for a router. Every change goes through the router's own safety: it puts
+// the old settings back by itself after 60 seconds, unless we can still reach it and confirm.
+const arr0 = v => Array.isArray(v) ? v.map(String) : v == null || v === '' ? [] : String(v).split(/\s+/);
+const uci = async (s, config) => Object.entries((await ubus(s, 'uci', 'get', { config })).values || {}).map(([id, x]) => ({ ...x, id }));
+const upRoute = async s => ((await ubus(s, 'network.interface', 'dump')).interface || []).find(i => i.up && i.route?.some(r => r.target === '0.0.0.0' && r.mask === 0));
+function setupOf(k) { const r = router(k), a = active[k]; if (!r?.full || r.kind !== 'openwrt') throw new Refused('Full access is off for this router.'); if (!a?.data || a.error) throw new Refused('Log in to this router first.'); return a.s; }
+const wasOf = { iface: x => String(x.ssid || ''), redirect: x => [x.name, x.src_dport, x.dest_ip].join('|'), host: x => [arr0(x.mac).join(), x.ip].join('|'), rule: x => String(x.name || '') };
+async function readSetup(k) {
+  const s = setupOf(k), soft = p => p.catch(() => []); const [w, fw, dh, main, dump] = await Promise.all([soft(uci(s, 'wireless')), soft(uci(s, 'firewall')), soft(uci(s, 'dhcp')), upRoute(s).catch(() => null), ubus(s, 'network.interface', 'dump').catch(() => ({}))]);
+  if (!w.length && !fw.length) throw new Refused('This router did not show its settings. Try again.');
+  const lan = (dump.interface || []).find(i => i.interface === 'lan')?.['ipv4-address']?.[0], live = await ubus(s, 'luci-rpc', 'getWirelessDevices').catch(() => ({})), bandOf = r => ({ '2g': '2.4 GHz', '5g': '5 GHz', '6g': '6 GHz' })[r?.band] || r?.id || '', ifs = w.filter(x => x['.type'] === 'wifi-iface'), sta = x => !!x.mode && x.mode !== 'ap';
+  const radios = await Promise.all(w.filter(x => x['.type'] === 'wifi-device').map(async r => { const name = live[r.id]?.interfaces?.find(i => i.ifname)?.ifname, f = name ? await ubus(s, 'iwinfo', 'freqlist', { device: name }).catch(() => ({})) : {}; return { id: r.id, band: bandOf(r), channel: String(r.channel || 'auto'), on: !!live[r.id]?.up, locked: ifs.some(x => x.device === r.id && sta(x)), channels: [...new Set((f.results || []).filter(x => !x.restricted).map(x => String(x.channel)))] }; }));
+  const dns0 = dh.find(x => x['.type'] === 'dnsmasq');
+  return { lan: lan ? lan.address + '/' + lan.mask : '', routes: !!main && main.interface !== 'lan', wanZone: fw.some(x => x['.type'] === 'zone' && x.name === 'wan'), radios,
+    wifi: ifs.filter(x => !sta(x)).map(x => ({ id: x.id, was: wasOf.iface(x), name: String(x.ssid || ''), band: bandOf(w.find(r => r.id === x.device)), open: !x.encryption || x.encryption === 'none', company: /^wpa/.test(x.encryption || ''), on: x.disabled !== '1', guest: x.id === 'mynet_guest' })), guest: ifs.some(x => x.id === 'mynet_guest'),
+    forwards: fw.filter(x => x['.type'] === 'redirect' && x.target !== 'SNAT').map(x => ({ id: x.id, was: wasOf.redirect(x), name: String(x.name || ''), proto: arr0(x.proto).join(' + ') || 'tcp + udp', port: String(x.src_dport || 'all'), to: String(x.dest_ip || 'this router'), toPort: String(x.dest_port || x.src_dport || ''), on: x.enabled !== '0' })),
+    fixed: dh.filter(x => x['.type'] === 'host' && x.ip).map(x => ({ id: x.id, was: wasOf.host(x), name: String(x.name || ''), mac: arr0(x.mac).join(' ').toUpperCase(), ip: String(x.ip) })), dns: arr0(dns0?.server).filter(x => !x.startsWith('/')), dnsOk: !!dns0,
+    rules: fw.filter(x => x['.type'] === 'rule' && x.name && !/^mynet_/.test(x.id)).map(x => ({ id: x.id, was: wasOf.rule(x), name: String(x.name), on: x.enabled !== '0', what: [String(x.target || ''), 'from ' + (x.src === '*' ? 'everywhere' : x.src || 'this router'), x.dest ? 'to ' + (x.dest === '*' ? 'everywhere' : x.dest) : '', arr0(x.proto).join('/'), x.dest_port ? 'port ' + arr0(x.dest_port).join(', ') : ''].filter(Boolean).join(' ') })),
+    changes: settings.changes.filter(c => c.router === k).slice(0, 20).map(c => ({ id: c.id, t: c.t, title: c.title, from: c.from, to: c.to, undo: !!c.undo && !c.undone, undone: !!c.undone })) };
+}
+// ops: { op: 'set' | 'add' | 'drop', config, section, type, values, options }
+async function wrtApply(s, ops, radiosUp = []) {
+  if (radioBusy) throw new Refused('Another change is still running.'); radioBusy = true;
+  try {
+    const had = !!await upRoute(s).catch(() => null), configs = [...new Set(ops.map(o => o.config))];
+    try { for (const o of ops) o.op === 'add' ? await ubus(s, 'uci', 'add', { config: o.config, type: o.type, name: o.section, values: o.values }) : o.op === 'set' ? await ubus(s, 'uci', 'set', { config: o.config, section: o.section, values: o.values }) : await ubus(s, 'uci', 'delete', { config: o.config, section: o.section, ...(o.options && { options: o.options }) }); }
+    catch (e) { for (const config of configs) await ubus(s, 'uci', 'revert', { config }).catch(() => {}); if (e instanceof LoggedOut) throw new Refused('This router did not allow it.'); throw e; }
+    await ubus(s, 'uci', 'apply', { rollback: true, timeout: 60 }); let good = false;
+    for (let i = 0; i < 9 && !good; i++) { await later2(i ? 4000 : 6000); good = await (async () => { if (had && !await upRoute(s)) return false; if (!radiosUp.length) return true; const w = await ubus(s, 'luci-rpc', 'getWirelessDevices'); return radiosUp.every(r => w[r]?.up); })().catch(() => false); }
+    if (good) try { await ubus(s, 'uci', 'confirm'); } catch { good = false; }
+    if (!good) { await ubus(s, 'uci', 'rollback').catch(() => {}); s.slow = null; throw new Refused('The change did not work well, so the router put its old settings back.'); }
+    s.slow = null;
+  } finally { radioBusy = false; }
+}
+const wifiName = v => { const n = String(v ?? '').trim(); if (!n || Buffer.byteLength(n) > 32 || /[\u0000-\u001f\u007f]/.test(n)) throw new Refused('A Wi-Fi name has 1 to 32 characters.'); return n; }, wifiKey = v => { const p = String(v ?? ''); if (!/^[\x20-\x7e]{8,63}$/.test(p)) throw new Refused('A Wi-Fi password has 8 to 63 letters, numbers or signs.'); return p; };
+const portOf = v => { const m = /^(\d{1,5})(?:-(\d{1,5}))?$/.exec(String(v ?? '').trim()); if (!m || +m[1] < 1 || +m[1] > 65535 || (m[2] && (+m[2] <= +m[1] || +m[2] > 65535))) throw new Refused('Enter a port from 1 to 65535, or a range such as 8000-8010.'); return m[0]; };
+async function changeSetup(k, c) {
+  const s = setupOf(k), now = await readSetup(k), rand = () => 'mynet_' + crypto.randomBytes(4).toString('hex'), same = (list, kind) => { const x = list.find(y => y.id === c.id); if (!x || x.was !== c.was) throw new Refused('This changed on the router in the meantime. Open the settings again.'); return x; };
+  const inLan = v => { const ip = String(v ?? '').trim(), [a, m] = now.lan.split('/'), size = 2 ** (32 - m); if (!net.isIPv4(ip) || !now.lan || Math.floor(num4(ip) / size) !== Math.floor(num4(a) / size) || ip === a || num4(ip) % size === 0 || num4(ip) % size === size - 1) throw new Refused('Enter an address inside this router’s own network' + (now.lan ? ' (' + now.lan + ').' : '.')); return ip; };
+  let ops, title, from = '', to = '', undo = [], up = []; const radioUp = id => now.radios.filter(r => r.id === id && r.on).map(r => r.id), rawOf = async (config, id) => (await uci(s, config)).find(x => x.id === id) || {};
+  switch (c.what) {
+    case 'ssid': { const x = same(now.wifi), n = wifiName(c.value); ops = [{ op: 'set', config: 'wireless', section: x.id, values: { ssid: n } }]; undo = [{ op: 'set', config: 'wireless', section: x.id, values: { ssid: x.name }, expect: { ssid: n } }]; title = 'Wi-Fi name, ' + x.band; from = x.name; to = n; up = radioUp((await rawOf('wireless', x.id)).device); break; }
+    case 'key': { const x = same(now.wifi), p = wifiKey(c.value); if (x.company) throw new Refused('This Wi-Fi uses company logins. Change it on the router’s own page.'); ops = [{ op: 'set', config: 'wireless', section: x.id, values: { key: p, ...(x.open && { encryption: 'psk2' }) } }]; undo = null; title = 'Wi-Fi password, ' + x.name; from = x.open ? 'none' : 'hidden'; to = 'hidden'; up = radioUp((await rawOf('wireless', x.id)).device); break; }
+    case 'channel': { const x = now.radios.find(r => r.id === c.id), v = String(c.value); if (!x) throw new Refused('Unknown Wi-Fi.'); if (x.locked) throw new Refused('This channel is locked, because this Wi-Fi brings in your internet.'); if (v !== 'auto' && !x.channels.includes(v)) throw new Refused('This channel is not available here.'); ops = [{ op: 'set', config: 'wireless', section: x.id, values: { channel: v } }]; undo = [{ op: 'set', config: 'wireless', section: x.id, values: { channel: x.channel }, expect: { channel: v } }]; title = 'Channel, ' + x.band; from = x.channel; to = v; up = radioUp(x.id); break; }
+    case 'guest': {
+      if (now.guest) { const on = !!c.on, x = now.wifi.find(y => y.guest); ops = [{ op: 'set', config: 'wireless', section: 'mynet_guest', values: { disabled: on ? '0' : '1' } }]; undo = [{ op: 'set', config: 'wireless', section: 'mynet_guest', values: { disabled: on ? '1' : '0' }, expect: { disabled: on ? '0' : '1' } }]; title = 'Guest Wi-Fi'; from = x.on ? 'on' : 'off'; to = on ? 'on' : 'off'; break; }
+      if (!now.routes || !now.wanZone) throw new Refused('Guest Wi-Fi needs this router to be the one that gives the internet to its devices.'); const n = wifiName(c.name), p = wifiKey(c.key), r = now.radios.find(x => x.id === c.radio); if (!r) throw new Refused('Choose the Wi-Fi band.');
+      const nets = await uci(s, 'network'); if (nets.some(x => ['guest', 'mynet_guest'].includes(x.id)) || (await uci(s, 'firewall')).some(x => x.name === 'guest')) throw new Refused('This router already has a guest network. Change it on the router’s own page.');
+      const used = JSON.stringify(nets) + settings.routers.map(host).join() + now.lan, third = [73, 83, 93, 113].find(i => !used.includes('192.168.' + i + '.')); if (!third) throw new Refused('No free network was found for guests.'); const z = (section, type, values, config = 'firewall') => ({ op: 'add', config, section, type, values });
+      ops = [z('mynet_guest_dev', 'device', { type: 'bridge', name: 'br-guest', bridge_empty: '1' }, 'network'), z('guest', 'interface', { proto: 'static', device: 'br-guest', ipaddr: `192.168.${third}.1`, netmask: '255.255.255.0' }, 'network'), z('mynet_guest', 'wifi-iface', { device: r.id, mode: 'ap', network: 'guest', ssid: n, encryption: 'psk2', key: p, isolate: '1' }, 'wireless'), z('guest', 'dhcp', { interface: 'guest', start: '100', limit: '150', leasetime: '2h' }, 'dhcp'),
+        z('mynet_guest_zone', 'zone', { name: 'guest', network: ['guest'], input: 'REJECT', output: 'ACCEPT', forward: 'REJECT' }), z('mynet_guest_wan', 'forwarding', { src: 'guest', dest: 'wan' }), z('mynet_guest_dns', 'rule', { name: 'Guest DNS', src: 'guest', dest_port: '53', proto: ['tcp', 'udp'], target: 'ACCEPT' }), z('mynet_guest_dhcp', 'rule', { name: 'Guest DHCP', src: 'guest', dest_port: '67', proto: 'udp', family: 'ipv4', target: 'ACCEPT' })];
+      undo = ops.map(o => ({ op: 'drop', config: o.config, section: o.section, type: o.type })); title = 'Guest Wi-Fi'; from = 'none'; to = n + ', ' + r.band; up = radioUp(r.id); break; }
+    case 'forwardAdd': { if (!now.routes || !now.wanZone) throw new Refused('Port forwards need this router to be the one on the internet side.'); const proto = { tcp: ['tcp'], udp: ['udp'], both: ['tcp', 'udp'] }[c.proto]; if (!proto) throw new Refused('Choose TCP, UDP or both.'); const port = portOf(c.port), ip = inLan(c.ip), inner = c.toPort ? portOf(c.toPort) : port, name = text40(c.name) || 'My Network ' + port, id = rand(); if (now.forwards.some(x => x.on && x.port === port)) throw new Refused('This port is already forwarded.');
+      ops = [{ op: 'add', config: 'firewall', section: id, type: 'redirect', values: { name, src: 'wan', dest: 'lan', proto, src_dport: port, dest_ip: ip, dest_port: inner, target: 'DNAT' } }]; undo = [{ op: 'drop', config: 'firewall', section: id, type: 'redirect' }]; title = 'Port forward ' + name; from = 'none'; to = `port ${port} to ${ip}:${inner}`; break; }
+    case 'forward': case 'rule': { const x = same(c.what === 'rule' ? now.rules : now.forwards), on = !!c.on; ops = [{ op: 'set', config: 'firewall', section: x.id, values: { enabled: on ? '1' : '0' } }]; undo = [{ op: 'set', config: 'firewall', section: x.id, values: { enabled: on ? '0' : '1' }, expect: { enabled: on ? '1' : '0', name: x.name } }]; title = (c.what === 'rule' ? 'Firewall rule ' : 'Port forward ') + x.name; from = x.on ? 'on' : 'off'; to = on ? 'on' : 'off'; break; }
+    case 'forwardDel': case 'fixedDel': { const f = c.what === 'forwardDel', x = same(f ? now.forwards : now.fixed), config = f ? 'firewall' : 'dhcp', raw = await rawOf(config, x.id), values = Object.fromEntries(Object.entries(raw).filter(([k]) => !k.startsWith('.') && k !== 'id')); ops = [{ op: 'drop', config, section: x.id }]; undo = [{ op: 'add', config, section: rand(), type: raw['.type'], values }]; title = f ? 'Port forward ' + (x.name || x.port) : 'Fixed address ' + (x.name || x.mac); from = f ? `port ${x.port} to ${x.to}` : x.ip; to = 'removed'; break; }
+    case 'fixedAdd': { const mac = String(c.mac || '').trim().toUpperCase().replace(/-/g, ':'), ip = inLan(c.ip), id = rand(), name = String(c.name || '').replace(/[^A-Za-z0-9-]/g, '-').replace(/^-+|-+$/g, '').slice(0, 40); if (!isMac(mac)) throw new Refused('Choose a device.'); if (now.fixed.some(x => x.ip === ip || x.mac.includes(mac))) throw new Refused('This device or address is already in the list.'); ops = [{ op: 'add', config: 'dhcp', section: id, type: 'host', values: { ...(name && { name }), mac, ip } }]; undo = [{ op: 'drop', config: 'dhcp', section: id, type: 'host' }]; title = 'Fixed address ' + (name || mac); from = 'none'; to = ip; break; }
+    case 'dns': { const list = [...new Set((Array.isArray(c.value) ? c.value : []).map(x => String(x).trim()).filter(Boolean))]; if (list.length > 3 || list.some(x => !net.isIPv4(x))) throw new Refused('Enter up to three addresses, such as 1.1.1.1.'); const raw = (await uci(s, 'dhcp')).find(x => x['.type'] === 'dnsmasq'); if (!raw) throw new Refused('This router has no DNS settings here.'); const keep = arr0(raw.server).filter(x => x.startsWith('/')), make = (servers, alone) => [...(servers.length ? [{ op: 'set', config: 'dhcp', section: raw.id, values: { server: servers } }] : raw.server != null || list.length ? [{ op: 'drop', config: 'dhcp', section: raw.id, options: ['server'] }] : []), ...(alone ? [{ op: 'set', config: 'dhcp', section: raw.id, values: { noresolv: '1' } }] : [{ op: 'set', config: 'dhcp', section: raw.id, values: { noresolv: '0' } }])];
+      ops = make([...keep, ...list], list.length > 0); undo = make(arr0(raw.server), raw.noresolv === '1').map(o => ({ ...o, type: 'dnsmasq' })); title = 'DNS servers'; from = now.dns.join(', ') || 'from the provider'; to = list.join(', ') || 'from the provider'; break; }
+    default: throw new Refused('Bad request.');
+  }
+  if (from === to && c.what !== 'key') throw new Refused('Nothing changed.'); await wrtApply(s, ops, up);
+  settings.changes.unshift({ id: crypto.randomBytes(6).toString('hex'), t: Date.now(), router: k, title, from, to, undo }); settings.changes.length = Math.min(settings.changes.length, 60); logIt(clean(router(k).name) + ': ' + clean(title) + ' changed'); return {};
+}
+async function undoSetup(k, id) {
+  const s = setupOf(k), c = settings.changes.find(x => x.id === id && x.router === k); if (!c?.undo || c.undone) throw new Refused('This change can’t be put back here.');
+  const all = {}; for (const o of c.undo) { const list = all[o.config] ??= await uci(s, o.config), x = list.find(y => y.id === o.section); if (o.op !== 'add' && (!x || (o.type && x['.type'] !== o.type) || Object.entries(o.expect || {}).some(([n, v]) => String(x[n] ?? '') !== v))) throw new Refused('This was changed again in the meantime, so it was left as it is.'); }
+  await wrtApply(s, c.undo.map(({ expect, ...o }) => o)); c.undone = true; logIt(clean(router(k).name) + ': ' + clean(c.title) + ' put back'); return {};
+}
+// VLANs that an OpenWrt router has in its own settings.
+function wrtVlans(values) {
+  if (!values) return null; const all = Object.values(values), out = [], add = (id, name, ports) => { if (id > 0 && !out.some(x => x.id === id && x.name === name)) out.push({ id, name, ports }); };
+  for (const x of all) { if (x['.type'] === 'bridge-vlan') add(+x.vlan, String(x.device || ''), arr0(x.ports).join(' ')); if (x['.type'] === 'switch_vlan') add(+(x.vid || x.vlan), String(x.device || ''), String(x.ports || '')); if (x['.type'] === 'device' && x.type === '8021q') add(+x.vid, String(x.name || ''), String(x.ifname || '')); if (x['.type'] === 'interface') for (const d of [...arr0(x.device), ...arr0(x.ifname)]) { const m = /^([a-z][\w-]*)\.(\d+)$/.exec(d); if (m && !out.some(y => y.id === +m[2])) add(+m[2], d, m[1]); } }
+  return out;
+}
+
 // ---------- what the page shows ----------
 const root = v => v.routers.find(r => !r.parent && v.routers.some(x => x.parent === r.id) && v.status[r.id].state === 'ok') || v.routers.find(r => v.status[r.id].state === 'ok');
 function view(mine) {                              // mine = null: everything
-  const status = {}, online = new Set(), now = Date.now(), keep = keepers();
+  const status = {}, online = new Set(), now = Date.now(), keep = keepers(), under = behind();
   const extra = d => { const o = Object.hasOwn(settings.devices, d.mac) ? settings.devices[d.mac] : {}, k = known(d.mac), b = blockOf(d.mac), own = keep.has(d.mac, d.ip);
     const seenOn = d.time === '' ? usage.on?.[d.mac]?.at(-1) : null;
-    return { ...d, ...(seenOn && { time: Math.round((now - seenOn[0]) / 1000) }), given: o.name || '', type: o.type || '', trusted: !!o.trusted, watch: !!o.watch, home: !!o.home, limit: o.limit || 0, group: o.group || '', via: o.via || '', sched: o.sched || null, isNew: !!k?.isNew && !o.trusted, first: k?.first, today: today(d.mac), paused: b && !(own && !b.off) ? b.off : null, ...(own && { own }) }; };
+    return { ...d, ...(seenOn && { time: Math.round((now - seenOn[0]) / 1000) }), given: o.name || '', type: o.type || '', trusted: !!o.trusted, watch: !!o.watch, home: !!o.home, limit: o.limit || 0, group: o.group || '', via: o.via || '', auto: under.get(d.mac) || '', sched: o.sched || null, isNew: !!k?.isNew && !o.trusted, first: k?.first, today: today(d.mac), paused: b && !(own && !b.off) ? b.off : null, ...(own && { own }) }; };
   const routers = settings.routers.map(r => {
     const a = active[r.id], box = r.kind !== 'openwrt' ? boxOf(r) : null, g = a?.data?.gateway;
-    return { id: r.id, kind: r.kind, name: r.name, address: r.address, prefix: r.prefix || '', lan: r.lan || 0, noBlock: whyNot(r.id), user: KINDS[r.kind].user,
+    return { id: r.id, kind: r.kind, name: r.name, address: r.address, prefix: r.prefix || '', lan: r.lan || 0, full: !!r.full, noBlock: whyNot(r.id), user: KINDS[r.kind].user,
       via: r.via || 'auto', parent: r.via === 'none' ? null : router(r.via)?.id || (g && settings.routers.find(x => x !== r && host(x) === g.trim())?.id) || null, items: box?.items || [], reboot: r.kind === 'openwrt' ? !!a?.data && a.data.can.reboot : (native(r) && !!a?.data && !a.error) || pressable(box?.reboot),
       wifi: native(r) ? Object.fromEntries((a?.data && !a.error ? a.data.wifi : []).map((w, i, list) => [w.band, list.some(x => x.band === w.band && x.status === 'Enabled') ? 'on' : 'off'])) : box ? Object.fromEntries(Object.entries(box.wifi).map(([b, e]) => [b, usable(e) ? e.state : null])) : {} };
   });
@@ -1449,7 +1759,7 @@ function view(mine) {                              // mine = null: everything
   }
   const any = !mine || mine.size > 0 || settings.routers.some(r => r.kind === 'other');
   // Offline = seen before, but not connected now. Only judged when its router can be read.
-  return { ha: HA, canSave, now, zone: clock(now), routers, status, test, jobs: settings.jobs, controlError: HA ? found.error : '', extras: settings.extras, auto: settings.auto, weekly: settings.weekly, guard: settings.guard, ports: any ? ports : { t: 0, checked: 0, list: [] }, rules: settings.rules, month: any ? { ...months(), limit: settings.month.limit, day: settings.month.day, router: settings.month.router } : null, heal: { on: settings.heal.on, router: settings.heal.router, wait: settings.heal.wait }, daily: { on: settings.daily.on, time: settings.daily.time }, mqtt: settings.mqtt.on, fibres: any ? Object.fromEntries(settings.routers.filter(r => usage.fibre?.[r.id]).map(r => [r.id, usage.fibre[r.id]])) : {}, pub: any ? { ip: pub.ip, country: pub.country, server: pub.server } : null,
+  return { ha: HA, servers: serversNow(any), scan: any ? scanView() : null, tool: any ? tool : { busy: false }, canSave, now, zone: clock(now), routers, status, test, jobs: settings.jobs, controlError: HA ? found.error : '', extras: settings.extras, auto: settings.auto, weekly: settings.weekly, guard: settings.guard, ports: any ? ports : { t: 0, checked: 0, list: [] }, rules: settings.rules, month: any ? { ...months(), limit: settings.month.limit, day: settings.month.day, router: settings.month.router } : null, heal: { on: settings.heal.on, router: settings.heal.router, wait: settings.heal.wait }, daily: { on: settings.daily.on, time: settings.daily.time }, mqtt: settings.mqtt.on, fibres: any ? Object.fromEntries(settings.routers.filter(r => usage.fibre?.[r.id]).map(r => [r.id, usage.fibre[r.id]])) : {}, pub: any ? { ip: pub.ip, country: pub.country, server: pub.server } : null,
     links: any ? Object.fromEntries(settings.routers.filter(r => usage.link?.[r.id]).map(r => [r.id, usage.link[r.id].slice(-288)])) : {},
     boxes: HA ? Object.entries(found.boxes).map(([id, b]) => ({ id, name: b.name || id })) : [], choices: HA ? found.choices : [], tests: settings.tests.slice(0, 20),
     offline: Object.entries(usage.known).filter(([mac, x]) => status[x.router]?.state === 'ok' && !online.has(mac)).map(([mac, x]) => extra({ ...x, mac })),
@@ -1557,13 +1867,13 @@ function changeRouters(b) {
   }
   if (b.action === 'edit') {
     if ('via' in b) { const v = String(b.via); if (!['auto', 'none'].includes(v)) { if (!router(v)) throw new Refused('Unknown router.'); for (let x = router(v), n = 0; x && n < 13; n++) { if (x === r) throw new Refused('That would make a loop.'); x = router(x.via); } } r.via = v; }
-    if (name) r.name = name; if ('prefix' in b) r.prefix = /^[a-z0-9_]{0,80}$/.test(b.prefix) ? b.prefix : ''; if ('lan' in b) { const n = Number(b.lan); if (!Number.isInteger(n) || n < 0 || n > 8) throw new Refused('Choose 0 to 8 ports.'); r.lan = n; } saveSettings(); return {}; }
+    if (name) r.name = name; if ('prefix' in b) r.prefix = /^[a-z0-9_]{0,80}$/.test(b.prefix) ? b.prefix : ''; if ('lan' in b) { const n = Number(b.lan); if (!Number.isInteger(n) || n < 0 || n > 8) throw new Refused('Choose 0 to 8 ports.'); r.lan = n; } if ('full' in b) { if (r.kind !== 'openwrt') throw new Refused('Full access is only for OpenWrt for now.'); r.full = !!b.full; } saveSettings(); return {}; }
   if (b.action === 'remove') {
     if (settings.jobs.some(j => j.router === r.id)) throw new Refused('Its Wi-Fi is off on a timer. Turn the Wi-Fi on first.');
     const s = active[r.id]?.s; drop(r.id); clearTimeout(retry[r.id]); delete logins[r.id]; delete savedBad[r.id]; store('logins.json', logins);
     if (s) KINDS[r.kind].logout(s).catch(() => {});
     settings.routers = settings.routers.filter(x => x !== r); for (const [mac, x] of Object.entries(usage.known)) if (x.router === r.id) delete usage.known[mac];
-    if (HA && settings.mqtt.on) forgetMqtt([r.id]); if (usage.fibre) delete usage.fibre[r.id]; delete settings.finger[r.id];
+    if (HA && settings.mqtt.on) forgetMqtt([r.id]); if (usage.fibre) delete usage.fibre[r.id]; delete settings.finger[r.id]; settings.changes = settings.changes.filter(c => c.router !== r.id);
     if (settings.heal.router === r.id) Object.assign(settings.heal, { on: false, router: '' }); if (settings.month.router === r.id) settings.month.router = '';
     settings.rules = settings.rules.filter(x => x.body.router !== r.id); if (usage.baseline) delete usage.baseline[r.id]; dirty = true; saveSettings(); return {};
   }
@@ -1581,7 +1891,11 @@ async function control(b, can, byRule) {
     const message = await pauseGroup(g, !!b.on, can); alertLog(g + (b.on ? ': internet blocked' : ': unblocked')); return { message: message && 'Done. ' + message };
   }
   if (b.action === 'ports') { if (ports.busy) throw new Refused('The check is already running.'); checkPorts(can).catch(e => console.error('Ports:', e.message)); return {}; }
+  if (b.action === 'scan') { if (look.busy) throw new Refused('The scan is already running.'); scanAll(can).catch(e => console.error('Scan:', e.message)); return {}; }
+  if (b.action === 'tool') return runTool(b);
+  if (b.action === 'adblock') { const mins = Number(b.minutes || 0), ok = await setAd(!!b.on, mins); alertLog('Ad blocker turned ' + (b.on ? 'on' : 'off' + (mins ? ' for ' + mins + ' minutes' : ''))); return { message: ok ? '' : 'Sent, but not confirmed yet.' }; }
   const r = router(b.router); if (!r || !can(r.id)) throw new Refused('Unknown router.');
+  if (b.action === 'setup') return changeSetup(r.id, b.change || {}); if (b.action === 'undo') return undoSetup(r.id, String(b.id));
   if (b.action === 'wifi') {
     if (r.kind !== 'cudy' && !native(r)) throw new Refused(r.kind === 'openwrt' ? 'Wi-Fi on this router is locked, because it can carry your internet.' : 'This app has no Wi-Fi control for this type of router.');
     if (!HA && r.kind === 'cudy') throw new Refused('This works in the Home Assistant app only.');
@@ -1651,7 +1965,8 @@ http.createServer(async (req, res) => {
     }
     let id = /(?:^|;\s*)dash=([0-9a-f]{64})/.exec(req.headers.cookie || '')?.[1];
     const mine = HA ? null : sessions.get(id) || new Set(), can = k => !mine || mine.has(k) || open(k), member = !mine || mine.size > 0 || settings.routers.some(r => r.kind === 'other');
-    if (req.method === 'GET' && url === '/api/status') return send(res, 200, view(mine));
+    if (req.method === 'GET' && url === '/api/status') { lastView = Date.now(); return send(res, 200, view(mine)); }
+    if (req.method === 'GET' && url === '/api/setup') { const id = new URL(req.url, 'http://x').searchParams.get('router'); if (!router(id) || !can(id)) throw new Refused('Unknown router.'); return send(res, 200, await readSetup(id)); }
     if (req.method === 'GET' && url === '/api/code') { const id = new URL(req.url, 'http://x').searchParams.get('router'); if (router(id)?.kind !== 'netlink') throw new Refused('Unknown router.'); return send(res, 200, await hguCode(id)); }
     if (req.method === 'GET' && url === '/api/find') return send(res, 200, await findRouter());
     if (req.method === 'GET' && url === '/api/report') { if (!member) throw new Refused('Log in to a router first.'); return send(res, 200, [1, 7, 30].map(report)); }
@@ -1664,10 +1979,11 @@ http.createServer(async (req, res) => {
     if (req.method !== 'POST') return send(res, 404, { message: 'Not found' });
     const body = await readJson(req, url === '/api/restore' ? 8e6 : 4096), k = body.router;
     if (url === '/api/routers') return send(res, 200, changeRouters(body));
-    if (['/api/device', '/api/control', '/api/speedtest', '/api/extras', '/api/rules', '/api/settings', '/api/restore'].includes(url)) {
+    if (['/api/device', '/api/control', '/api/speedtest', '/api/extras', '/api/rules', '/api/settings', '/api/restore', '/api/service'].includes(url)) {
       // A new, empty copy may restore a backup before its first login.
       if (!member && !(url === '/api/restore' && !settings.routers.length)) throw new Refused('Log in to a router first.');
       if (url === '/api/extras') return send(res, 200, changeExtras(body));
+      if (url === '/api/service') return send(res, 200, await changeService(body));
       if (url === '/api/rules') return send(res, 200, changeRules(body));
       if (url === '/api/settings') { await changeSettings(body); return send(res, 200, {}); }
       if (url === '/api/restore') return send(res, 200, restore(body));
@@ -1708,5 +2024,5 @@ http.createServer(async (req, res) => {
   console.log(HA ? 'My Network is running. Time here: ' + clock() : `Open http://localhost:${PORT}`);
   for (const r of settings.routers) if (HA || open(r.id)) connect(r.id);
   if (HA) listen();
-  check(); setInterval(check, CHECK);
+  check(); setInterval(check, CHECK); services(); setInterval(services, FAST ? 300 : 3000);
 });

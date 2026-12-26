@@ -31,6 +31,43 @@ If your model does not work, remove the router and add it as **Any brand, withou
 
 Choose **Edit dashboard** at the top of the Dashboard to choose what it shows and in which order. The choice is kept in this browser.
 
+## Servers page
+
+It shows Home Assistant, Proxmox, Tailscale, VPN connections, Pi-hole or AdGuard Home, and VLANs. If Home Assistant already has the integration, the card shows by itself. A key gives more details.
+
+**Proxmox**
+
+1. In Proxmox, open **Datacenter > Permissions > API Tokens** and choose **Add**. Pick a user and name the token `mynetwork`.
+2. Copy the token ID and the secret. The secret is shown only once.
+3. Open **Permissions** and choose **Add > API Token Permission**. Use the path `/`, your token and the role **PVEAuditor**. This role can only look.
+4. In My Network, open **Servers**, choose **Connect** on the Proxmox card, and enter the address, token ID and secret.
+
+**Tailscale**
+
+1. In the Tailscale admin console, open **Settings > Trust credentials** and make an OAuth client.
+2. Give it only **Devices > Core > Read**.
+3. In My Network, open **Servers**, choose **Connect** on the Tailscale card, and enter the client ID and secret.
+
+A normal API key works too: leave the client ID empty. It stops after 90 days at the latest.
+
+**Pi-hole or AdGuard Home**
+
+Open **Servers** and choose **Connect** on the ad blocker card. Enter the address of Pi-hole 6 or AdGuard Home and its password. AdGuard Home also needs the username. If your Pi-hole asks for a second code, use an app password.
+
+## Full access for OpenWrt
+
+Turn on **Full access** for the router on the **Controls** page, then choose **Open settings**. It is off at first. You can change:
+
+- Wi-Fi name, password and channel, and guest Wi-Fi
+- Port forwards and fixed addresses
+- DNS servers, and firewall rules on or off
+
+Before each change the app shows the old and the new value and asks you. If the router can't be reached after a change, it puts the old setting back by itself after a minute. The last changes are listed with a **Put back** button. A Wi-Fi password is the exception: it can't be put back, so write it down.
+
+## Network scanner and tools
+
+Both are under **Speed test**. The scanner looks only at your own home network and shows each device with its maker and open services, and what changed since the last scan. **Tools** has ping, route, DNS check, and wake a computer.
+
 ## The Netlink code
 
 The router asks for a code at each login. Enter the username and password once. After that they are filled in, and you type only the code. The app stays logged in until the router ends the login, for example after a restart. You then get an alert. Set up phone alerts below to get it on your phone.
@@ -135,7 +172,7 @@ On the **Alerts** page, turn on **Daily summary at**, choose a time and choose *
 
 ## Privacy
 
-Router passwords are stored in this app's private data folder in Home Assistant, and are part of Home Assistant backups. The app contacts the internet only to check the connection (1.1.1.1 and 8.8.8.8), and for the speed test and your public IP (Cloudflare). Before you share a screenshot, choose **Hide details** at the top. Group names stay visible. A nightly speed test is on at first. You can turn it off on the **Speed test** page.
+Router passwords are stored in this app's private data folder in Home Assistant, and are part of Home Assistant backups. The app contacts the internet only to check the connection (1.1.1.1 and 8.8.8.8), and for the speed test and your public IP (Cloudflare). If you connect Tailscale, it also asks Tailscale for your device list. **Tools** contacts the address you enter. Keys are stored like router passwords and are sent only to their own service. Before you share a screenshot, choose **Hide details** at the top. Group names stay visible. A nightly speed test is on at first. You can turn it off on the **Speed test** page.
 
 ## Before you update or remove it
 
