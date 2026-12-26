@@ -634,6 +634,10 @@ When a new version is out, Home Assistant shows an **Update** button in **Settin
 
 Before you **remove** the app, choose **Save backup** on the **Routers** page. Removing it can delete your names and history.
 
+## Help to improve it
+
+Try it on your equipment and tell us how it works. You don't need to know programming. See [how to help](CONTRIBUTING.md).
+
 ## Privacy and safety
 
 - Router passwords stay in the app's private folder in your Home Assistant. They are also part of Home Assistant backups, so keep those safe.

@@ -1,0 +1,40 @@
+name: Router or switch report
+description: Tell us how it works with your equipment
+body:
+  - type: markdown
+    attributes:
+      value: Please remove passwords, public IP address, serial numbers, MAC addresses and Wi-Fi names first.
+  - type: input
+    id: model
+    attributes:
+      label: Brand and model
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware version
+  - type: input
+    id: version
+    attributes:
+      label: Version of My Network
+      placeholder: "0.11.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: How does it work?
+      options:
+        - Everything works
+        - Some parts work
+        - It does not work
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What works, and what does not?
+      description: Write the exact message you see, if there is one.
+    validations:
+      required: true
