@@ -1,6 +1,8 @@
-# My Network for Home Assistant
+<img src="images/logo.png" alt="My Network logo" width="110">
 
-See your home network in one panel, with **any router**. You can see which devices are connected, whether the internet works, and how much data you use. You can block a device, scan your network, check your security and control the router. It also shows Proxmox, Tailscale, and Pi-hole or AdGuard Home. With the router's own login you see and control more. Cudy and OpenWrt also show the speed of each device, and Netlink fibre routers show their fibre signal.
+# My Network
+
+Your whole home network in one panel, with **any router**. See every device, router and switch with live blinking lights, get an alert when something goes wrong, and control it from one place. It runs in **Home Assistant** or on a **Windows** computer.
 
 [![Add to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fshanadoor1108%2Fmy-network)
 
@@ -8,47 +10,58 @@ See your home network in one panel, with **any router**. You can see which devic
 
 *All pictures on this page show example devices and example numbers.*
 
-**On this page:** [What is new](#what-is-new) · [What you can use it for](#what-you-can-use-it-for) · [Which routers work](#which-routers-work) · [What you need](#what-you-need) · [Install](#install) · [First setup](#first-setup) · [The pages](#the-pages) · [Common jobs](#common-jobs-step-by-step) · [Phone alerts](#phone-alerts) · [Sensors](#sensors-for-home-assistant) · [Updates](#updates) · [Privacy](#privacy-and-safety) · [Problems and answers](#problems-and-answers)
+**On this page:** [What is new](#what-is-new) · [What is in the app](#what-is-in-the-app) · [What you can use it for](#what-you-can-use-it-for) · [Which routers work](#which-routers-work) · [Integrations](#which-integration-your-router-needs) · [Managed switches](#managed-switches) · [All homes](#all-homes) · [What you need](#what-you-need) · [Install](#install) · [First setup](#first-setup) · [The pages](#the-pages) · [Common jobs](#common-jobs-step-by-step) · [Phone alerts](#phone-alerts) · [Sensors](#sensors-for-home-assistant) · [Updates](#updates) · [Privacy](#privacy-and-safety) · [Problems and answers](#problems-and-answers)
 
 ## What is new
 
+**Version 0.11.0**
+
+![A managed switch with its sockets, lights, VLANs and devices](images/switches.png)
+
+- **[Alert when a cable is unplugged](#cable-alerts)**, within seconds and with the name of the socket.
+- **[Managed switches](#managed-switches)** of any brand with SNMP, and many small web-managed ones: sockets, VLANs and traffic limits.
+- **[All homes on one page](#all-homes)** through Tailscale.
+- **[Full access](#full-access)** now also for Cudy and Netlink.
+- **New logo.**
+
 **Version 0.10.0**
 
-![Servers page with Home Assistant, Proxmox, Tailscale, VPN, Pi-hole and VLANs](images/servers.png)
-
-- **[New menu at the top](#menu-animations-and-full-screen)** with symbols and animations, and a button to stop them.
 - **[Servers page](#servers):** Home Assistant, Proxmox, Tailscale, VPN, Pi-hole or AdGuard Home, and VLANs.
-- **[Network scanner](#network-scanner):** every device with its maker and open services, and what changed.
-- **[Tools](#tools):** ping, route, DNS check, and wake a computer.
-- **[Full access for OpenWrt](#full-access-for-openwrt):** Wi-Fi, guests, port forwards, fixed addresses, DNS and firewall.
-- **New alerts** for servers, storage, and two devices with the same address.
-- **Open router page** button for every router.
-
-**Version 0.9.2**
-
-![Connections and router health of three routers in one card](images/connections.png)
-
-- **[Log in to TP-Link Archer, Mercusys, ASUS and FRITZ!Box](#tp-link-asus-and-fritzbox-log-in)** with the router's own username and password.
-- **[Edit dashboard](#dashboard):** choose what it shows and in which order. The device list is off at first.
-- **Connections and router health** together in one card.
-- **Wi-Fi names** with the Wi-Fi symbol for each router.
-- **Netlink:** devices on a cable now show as **Wired**.
-
-**Version 0.9.1**
-
-![The fibre and LAN sockets of a Netlink with their lights](images/sockets.png)
-
-- **Three lights on everything that is connected:** green for connected, blue for download and orange for upload.
-- **Netlink:** the lights of each Wi-Fi device blink with its real activity.
+- **[Network scanner](#network-scanner)** and **[Tools](#tools)**.
+- **Full access for OpenWrt**, and a new menu at the top.
 
 Older versions are in the [list of changes](my_network/CHANGELOG.md).
+
+## What is in the app
+
+| Page | What you get |
+|---|---|
+| **[Dashboard](#dashboard)** | Everything important on one page. You choose what it shows |
+| **[All homes](#all-homes)** | This home and your other homes next to each other |
+| **[Network center](#network-center)** | Each router with its sockets and devices, and their blinking lights |
+| **[Switches](#managed-switches)** | Every socket of your managed switches, VLANs and traffic limits |
+| **[Data flow](#data-flow)** | How data moves from the internet to each device, most used first |
+| **[Devices](#devices)** | All devices with names, groups, limits and blocking |
+| **[Wi-Fi](#wi-fi)** | Wi-Fi networks, a timer to turn them off, and devices with a weak signal |
+| **[Servers](#servers)** | Home Assistant, Proxmox, Tailscale, VPN, Pi-hole or AdGuard Home, VLANs |
+| **[Controls](#controls)** | Restart, Wi-Fi and other switches, and [full access](#full-access) to router settings |
+| **[Automation](#automation)** | Things that happen at a set time, or when the internet is down |
+| **[Security](#security)** | Risky settings, blocked devices, open services, cable and camera alerts |
+| **[Statistics](#statistics)** | Data used by day, by device and this month, with your own limit |
+| **[Speed test](#speed-test)** | Internet speed, response time and outages |
+| **[Network scanner](#network-scanner)** | Every device with its maker and open services, and what changed |
+| **[Tools](#tools)** | Ping, route, DNS check and wake a computer |
+| **[Alerts](#alerts)** | Everything that happened, also on your phone |
+| **[Routers](#first-setup)** | Add or remove routers, backup, and a ready-made dashboard card |
 
 ## What you can use it for
 
 - See everything that is connected to your home network.
 - Find out which device is using all the internet (Cudy and OpenWrt).
 - Get an alert when a new device joins your network.
-- Get an alert when the internet, a router or a camera goes offline.
+- Get an alert when the internet, a router or a camera goes offline, or when someone pulls out a LAN cable.
+- Put cameras or guests in their own VLAN on a managed switch.
+- See a second home, for example your parents' or a holiday home, on the same page.
 - Restart a router every week at a time you choose, or when the internet stays down.
 - Get an alert before you reach your monthly data limit.
 - Get a short summary on your phone every evening.
@@ -75,7 +88,8 @@ Older versions are in the [list of changes](my_network/CHANGELOG.md).
 | Wi-Fi names and channels | No | Yes | Yes | Yes | Yes |
 | Restart, switches and automations | With a Home Assistant integration | Restart and Wi-Fi | With the Cudy Router integration | Yes | Yes |
 | Block a device | With some integrations | TP-Link and FRITZ!Box | With the Cudy Router integration | If it is your main router | Yes |
-| Change router settings (full access) | No | No | No | Yes, if you turn it on | No |
+| Alert when a cable is unplugged | No | TP-Link, if the model shows its sockets | Not with its original firmware | Yes | Yes |
+| Change router settings (full access) | No | No | Yes, if you turn it on | Yes, if you turn it on | Partly, if you turn it on |
 | Security check | UPnP only | UPnP only | No | Port forwards and open Wi-Fi | Yes |
 | Router password needed | No | Yes | Yes | Yes | Yes, and a code |
 
@@ -83,24 +97,49 @@ Older versions are in the [list of changes](my_network/CHANGELOG.md).
 
 ![Dashboard with a router of another brand](images/any-router.png)
 
+### Which integration your router needs
+
+Most routers need nothing extra. For some controls the app uses an integration that you add to Home Assistant.
+
+| Your router | Type to choose in the app | Integration in Home Assistant |
+|---|---|---|
+| **Cudy** with its original firmware | Cudy | For restart, the Wi-Fi timer and blocking: **Cudy Router** from HACS, version 1.3.51 or newer. Everything else works without it |
+| **OpenWrt**, on a router of any brand | OpenWrt | None |
+| **Netlink** fibre router | Netlink | None. If you also want its sensors as normal Home Assistant entities, add [Netlink Router](https://github.com/shanadoor1108/netlink-router) from HACS |
+| **TP-Link Archer, Mercusys** | TP-Link | None. If the login does not work on your model: **TP-Link Router** from HACS |
+| **TP-Link Deco** | Any brand, without a password | **TP-Link Deco** from HACS |
+| **ASUS** | ASUS | None. To block devices: **AsusRouter** from HACS |
+| **FRITZ!Box** | FRITZ!Box | None. If the login does not work: **AVM FRITZ!Box Tools** |
+| **Netgear** | Any brand, without a password | **NETGEAR** |
+| **UniFi** | Any brand, without a password | **UniFi Network** |
+| **Huawei 4G/5G** | Any brand, without a password | **Huawei LTE** |
+| **MikroTik** | Any brand, without a password | **Mikrotik Router** from HACS |
+| **Xiaomi** | Any brand, without a password | **Xiaomi MiWiFi** from HACS |
+| **D-Link, ZTE, Tenda, provider boxes** and others | Any brand, without a password | If there is one for your brand, its controls show up by themselves |
+| **Managed switch**, any brand | Network center > Switches | None. Turn on SNMP on the switch, see [Managed switches](#managed-switches) |
+
+The integrations are only for Home Assistant. On Windows you have everything that works with the router's own login.
+
 ## What you need
 
 | | |
 |---|---|
 | **Home Assistant** | Home Assistant OS on a 64-bit PC, virtual machine or Raspberry Pi |
+| **Or Windows** | A 64-bit Windows computer. It watches your network while the computer is on |
 | **A router** | Any brand. Nothing to flash or install on it |
 | **For Cudy** | The original firmware. Tested with a WR3000 V1.0 |
 | **For OpenWrt** | The LuCI web page. Tested with OpenWrt 24.10 on a TP-Link RE650 v2 |
 | **For TP-Link, ASUS, FRITZ!Box** | A router whose own page opens at home with a password. TP-Link: Archer or Mercusys. New, not tried on every model |
+| **For a managed switch** | Optional. SNMP version 2c, or a small web page the app knows |
 | **For Netlink** | A fibre router that asks for a code at login. Made for the XPON+2GE+1POTS+2WIFI model |
 
 You can use one router or up to 12, in any mix. Except for Cudy and OpenWrt, Home Assistant must be on the same network as that router.
 
-To **control** a Cudy router, you also need the **Cudy Router** integration from HACS, version 1.3.51 or newer. Monitoring works without it.
-
-> This is an early version. Live monitoring was tested with the two routers above. The type without a password was tested on a real Cudy WR3000, and with a simulated router. The **TP-Link, ASUS and FRITZ!Box** logins were tested with simulated routers only, not with real ones. The **Netlink** type was tested with saved pages of a real router, and its login with a simulated one. The scanner and tools were tested on a real network from Windows. **Proxmox, Tailscale, Pi-hole and AdGuard Home** with a key, and **full access for OpenWrt**, were tested with simulated equipment only. The buttons, Wi-Fi switches, blocking, automations, phone alerts and MQTT devices were tested with simulated routers and a simulated Home Assistant. Please [tell us](https://github.com/shanadoor1108/my-network/issues) how yours works.
+> This is an early version. Live monitoring was tested with the two routers above. The type without a password was tested on a real Cudy WR3000, and with a simulated router. The **TP-Link, ASUS and FRITZ!Box** logins were tested with simulated routers only, not with real ones. The **Netlink** type was tested with saved pages of a real router, and its login with a simulated one. The scanner and tools were tested on a real network from Windows. **Proxmox, Tailscale, Pi-hole and AdGuard Home** with a key, **full access**, **managed switches** and **all homes** were tested with simulated equipment only. The buttons, Wi-Fi switches, blocking, automations, phone alerts and MQTT devices were tested with simulated routers and a simulated Home Assistant. Please [tell us](https://github.com/shanadoor1108/my-network/issues) how yours works.
 
 ## Install
+
+### In Home Assistant
 
 1. Click the blue **Add app repository to My** button at the top of this page, then follow the steps to add it.
 2. Open **My Network** in the list of apps and choose **Install**. This can take a few minutes.
@@ -109,9 +148,20 @@ To **control** a Cudy router, you also need the **Cudy Router** integration from
 
 If the button does not work, go to **Settings > Apps > Install app**, open the menu at the top right, choose **Repositories**, and paste `https://github.com/shanadoor1108/my-network`.
 
+### On Windows
+
+1. Open the [newest release](https://github.com/shanadoor1108/my-network/releases/latest) and download `My-Network-Windows.zip`.
+2. Right-click the file and choose **Extract All**.
+3. Open `My Network.exe`. Windows may show a blue warning, because the program is not signed by a company. To continue, choose **More info**, then **Run anyway**.
+4. If Windows asks about Node.js on your network, allow it for **private networks**.
+
+Nothing else needs to be installed. The page opens in its own window at `http://localhost:3001`. It keeps running after you close the window.
+
+**Which one is better?** Home Assistant is on day and night, so it catches every alert, sends them to your phone and has more controls. Windows is the quickest way to try it.
+
 ## First setup
 
-1. Open **My Network** in the Home Assistant side menu and go to **Routers**.
+1. Open **My Network** and go to **Routers**. In Home Assistant it is in the side menu.
 2. Choose **Find my router**. It fills in the type, name and address. You can also enter them by hand, for example `192.168.1.1`.
 3. Choose **Add router**. **Any brand, without a password** is now ready, and its devices appear within a minute.
 4. For the types with a login, go to **Dashboard** and enter the username and password you use on the router's own web page.
@@ -164,23 +214,7 @@ The app tries to find out by itself which router is behind which. If it gets thi
 
 ### Menu, animations and full screen
 
-The menu is at the top of every page. On a phone, swipe it sideways. **Stop animations** turns off all movement, also the blinking lights. **Full screen** is handy for a wall tablet or TV. Both are kept or used only on this device.
-
-| Page | What it is for |
-|---|---|
-| **Dashboard** | Everything important on one page. You choose what it shows |
-| **Network center** | Each router with its sockets and devices, and their blinking lights |
-| **Data flow** | How data moves from the internet to each device |
-| **Devices** | List of all devices, their settings and groups |
-| **Wi-Fi** | Wi-Fi networks, and devices with a weak signal |
-| **Servers** | Home Assistant, Proxmox, Tailscale, VPN, ad blocker and VLANs |
-| **Controls** | Restart, Wi-Fi and other switches, and router settings for OpenWrt |
-| **Automation** | Things that happen at a set time |
-| **Security** | Risks, blocked devices, and who came and left |
-| **Statistics** | Data used by day, by device and this month |
-| **Speed test** | Internet speed, response time and outages. Also the **Network scanner** and **Tools** |
-| **Alerts** | Everything that happened |
-| **Routers** | Add or remove routers, backup and dashboard card |
+The menu is at the top of every page. On a phone, swipe it sideways. Some pages have more pages under them, such as **Switches** under **Network center**. **Stop animations** turns off all movement, also the blinking lights. **Full screen** is handy for a wall tablet or TV. Both are kept or used only on this device.
 
 ![The menu at the top with all pages](images/menu.png)
 
@@ -191,6 +225,22 @@ Choose **Edit dashboard** at the top to turn each part on or off, and use the ar
 ![Edit dashboard with a switch and arrows for each part](images/edit-dashboard.png)
 
 **Connections and router health** has one box per router: its Wi-Fi names, how many devices are on Wi-Fi and on cable, and its memory, processor or fibre signal, as far as the router tells them.
+
+### All homes
+
+See two or more homes on one page, for example your own and your parents' home.
+
+![Two homes next to each other with their routers, sockets and alerts](images/both-homes.png)
+
+**Before you start:** install My Network 0.11.0 or newer and [Tailscale](https://tailscale.com) in both homes, with the same Tailscale account.
+
+1. In the **other home**, open **Dashboard > All homes**. Under **Share this home**, tick **Let my other home see this home** and choose **Save**.
+2. Copy the **Tailscale address** (it starts with 100) and the **key** you see there.
+3. In the home where you want to see both, open **Dashboard > All homes**, enter the address and key under **Add your other home**, and choose **Add home**.
+
+If My Network runs in Home Assistant in the home where you want to **see both**, turn off **Userspace networking** in the configuration of the Tailscale app there and restart it. Otherwise it can't reach the other home. On Windows this is not needed.
+
+The other home sends only a summary: speed, routers, sockets, number of devices and alert titles. It is encrypted with the key. Logins and device addresses are never sent, and nothing can be changed from outside. You get an alert when the other home stops answering or has no internet.
 
 ### Hide details
 
@@ -227,6 +277,35 @@ Choose **Enlarge** to show only the network center on the whole screen.
 
 ![Network center of a Netlink with its red fibre light and LAN sockets](images/netlink-ports.png)
 
+### Managed switches
+
+A managed switch has its own settings page. The app shows every socket live: cable, speed, traffic, VLAN and which device is on it. If you allow it, you can also turn sockets on and off, change VLANs and limit traffic.
+
+![One socket of a switch with its VLAN and traffic limits](images/switch-port.png)
+
+**Add a switch**
+
+1. Give the switch a fixed address and find it, for example `192.168.1.2`.
+2. In My Network, open **Network center > Switches** and choose how to read it:
+   - **SNMP** works with most brands. On the switch's own page, turn on SNMP version 2c, choose your own community names instead of `public` and `private`, and allow only the address of the computer My Network runs on.
+   - **Its web page** is for small, simple web-managed switches without SNMP. Enter the username and password of the switch. The app first checks whether it knows the page.
+3. Choose **Add switch**.
+
+| | With SNMP | With its web page |
+|---|---|---|
+| Sockets, cable speed, devices on each socket | Yes | Yes |
+| Speed of the traffic | Yes | Only if the switch counts bytes. Otherwise the lights show how busy each socket is |
+| VLANs | Yes, if the switch shares them | Yes |
+| Turn a socket on or off | With a write community | Yes |
+| Change VLANs | With a write community | Yes, on known pages |
+| Traffic limits | No, set them on the switch's own page | Yes |
+
+**Allow changes** is off at first. When it is on, click a socket for its controls. The app finds the sockets that lead to your router and to itself, and doesn't let you turn them off. If it can't tell which ones they are, it says so before a change.
+
+Devices in different VLANs can't reach each other. Your router must also know the VLAN, or its devices have no internet.
+
+An unmanaged switch has no settings and can't be read by any app. You can still draw it in [Data flow](#data-flow).
+
 ### Data flow
 
 Shows how data moves from the internet at the top, through each router, down to every device. Thicker, faster lines mean more data right now. The devices are in rows by download today, most first:
@@ -237,7 +316,7 @@ Shows how data moves from the internet at the top, through each router, down to 
 4. **Use not known**, if the router does not tell the data of each device
 5. **Offline**
 
-Routers can't see simple network switches or extenders. You can add them here, then open a device and choose the switch under **Connected through**.
+Routers can't see unmanaged switches or extenders. You can add them here, then open a device and choose the switch under **Connected through**.
 
 ![Data flow from the internet through two routers and a switch to each device](images/data-flow.png)
 
@@ -289,9 +368,17 @@ A phone or tablet can come back under another address when its private Wi-Fi add
 - **Block a device**, and see which ones are blocked.
 - **Open services at home:** choose **Check now** to look for Telnet, FTP, Remote Desktop and screen sharing on your own devices.
 - **Who came and left** in the last 24 hours.
-- **Watch for me:** alerts when safety settings on a router change, when a camera goes offline, or when a device uploads a lot.
+- **Watch for me:** alerts when safety settings on a router change, when a LAN cable is unplugged, when a camera goes offline, or when a device uploads a lot.
 
 This is a quick look, not a full security test. The app tells you what to change, but changes none of these settings by itself.
+
+#### Cable alerts
+
+You get an alert within seconds when a cable is unplugged, with the name of the socket and, on a managed switch, what was connected to it. You get another one when it is back. Turning off the device on that cable gives the same alert, because the socket can't tell the difference.
+
+The alerts are on at first. Under **Watch for me**, choose **Choose the sockets** to turn off the ones you switch off every day, such as a TV. After a restart or outage of the router, the app first waits until it has settled.
+
+A Cudy with its original firmware doesn't tell which socket has a cable. A managed switch behind it does.
 
 ### Wi-Fi
 
@@ -341,25 +428,13 @@ Open **Servers** and choose **Connect** on the ad blocker card. Enter the addres
 
 | Router | What you can do |
 |---|---|
-| **Cudy** | Restart it, switch each Wi-Fi band, and use the other switches, choices and buttons the Cudy Router integration offers for your model |
-| **OpenWrt** | Restart it, switch each Wi-Fi band, and restart only the Wi-Fi |
-| **Netlink** | Restart it, switch each Wi-Fi band, and block devices. After a restart, type its code again |
+| **Cudy** | [Full access](#full-access). With the Cudy Router integration also restart, each Wi-Fi band, and the other switches and buttons it offers for your model |
+| **OpenWrt** | Restart it, switch each Wi-Fi band, restart only the Wi-Fi, and [full access](#full-access) |
+| **Netlink** | Restart it, switch each Wi-Fi band, block devices, and [full access](#full-access). After a restart, type its code again |
 | **TP-Link, ASUS, FRITZ!Box** with login | Restart it and switch each Wi-Fi band. Block devices on TP-Link and FRITZ!Box |
 | **Any brand, without a password** | Use the restart button and switches of its Home Assistant integration, if there is one |
 
-Without a login, add the integration in Home Assistant. Its controls then show up by themselves:
-
-| Brand | Integration in Home Assistant |
-|---|---|
-| TP-Link, Mercusys | TP-Link Router, from HACS |
-| TP-Link Deco | TP-Link Deco, from HACS |
-| ASUS | AsusRouter, from HACS |
-| FRITZ!Box | AVM FRITZ!Box Tools |
-| Netgear | NETGEAR |
-| UniFi | UniFi Network |
-| Huawei 4G/5G | Huawei LTE |
-| MikroTik | Mikrotik Router, from HACS |
-| Xiaomi | Xiaomi MiWiFi, from HACS |
+Without a login, add the integration in Home Assistant. Its controls then show up by themselves. See [which integration your router needs](#which-integration-your-router-needs).
 
 A router with neither a login here nor an integration can be watched, but not controlled.
 
@@ -367,17 +442,33 @@ If an OpenWrt router receives your internet over Wi-Fi, that band is locked so y
 
 **Open router page** opens the router's own web page. It works while you are at home or connected through a VPN.
 
-#### Full access for OpenWrt
+#### Full access
 
-Turn on **Full access** for the router on the **Controls** page, then choose **Open settings**. It is off at first. You can change:
+Turn on **Full access** for the router on the **Controls** page, then choose **Open settings**. It is off at first.
 
-- Wi-Fi name, password and channel, and guest Wi-Fi
-- Port forwards and fixed addresses
-- DNS servers, and firewall rules on or off
+| You can change | OpenWrt | Cudy | Netlink |
+|---|---|---|---|
+| Wi-Fi name | Yes | Yes | Yes |
+| Wi-Fi password | Yes | Yes | On its own page |
+| Wi-Fi channel | Yes | Yes | Yes |
+| Guest Wi-Fi | Yes | Yes | No |
+| Port forwards | Yes | Yes | Remove only |
+| Fixed addresses | Yes | Yes | On its own page |
+| DNS servers | Yes | Yes | On its own page |
+| Firewall | Rules on or off | Firewall, attack protection, ping | Level, attack protection |
+| UPnP | On its own page | Yes | Yes |
+| Remote access and DMZ | On its own page | On its own page | Turn off only |
 
-Before each change the app shows the old and the new value and asks you. If the router can't be reached after a change, it puts the old setting back by itself after a minute. The last changes are listed with a **Put back** button. A Wi-Fi password is the exception: it can't be put back, so write it down.
+Before each change the app shows the old and the new value and asks you. The last changes are listed, most of them with a **Put back** button. A Wi-Fi password can't be put back, so write it down.
 
-If the router gets its internet over Wi-Fi, the channel of that Wi-Fi is locked. Port forwards need this router to be the one on the internet side. Other brands don't have full access yet. Use their **Open router page** button.
+- **OpenWrt** puts the old setting back by itself after a minute if it can't be reached after a change.
+- **Cudy and Netlink** don't do that. The app reads the setting again after each change and tells you if it did not work. Change Wi-Fi settings while your computer is on a cable, if you can.
+
+If an OpenWrt router gets its internet over Wi-Fi, the channel of that Wi-Fi is locked. Its port forwards need this router to be the one on the internet side. TP-Link, ASUS, FRITZ!Box and other brands don't have full access yet. Use their **Open router page** button.
+
+![Settings of a Cudy router with full access](images/full-access-cudy.png)
+
+![Settings of a Netlink router with full access](images/full-access-netlink.png)
 
 ![Settings of an OpenWrt router with full access](images/full-access.png)
 
@@ -432,7 +523,7 @@ The scanner looks only at your own home network. Phones often use a private addr
 
 ### Alerts
 
-A list of everything that happened, such as new devices, outages and automations. You also get an alert when Proxmox or your ad blocker does not answer for 2 minutes, when storage on Proxmox is 90% full, or when a key stops working. You can also get a daily summary at a time you choose, and a weekly report on Monday at 9:00.
+A list of everything that happened, such as new devices, outages and automations. You also get an alert when a cable is unplugged, when a managed switch or your other home does not answer, when Proxmox or your ad blocker does not answer for 2 minutes, when storage on Proxmox is 90% full, or when a key stops working. You can also get a daily summary at a time you choose, and a weekly report on Monday at 9:00.
 
 ![List of alerts](images/alerts.png)
 
@@ -440,7 +531,7 @@ A list of everything that happened, such as new devices, outages and automations
 
 The same pages also fit a phone screen in the Home Assistant app.
 
-<img src="images/phone.png" alt="Network center on a phone" width="260"> <img src="images/phone-netlink.png" alt="Network center of a Netlink on a phone" width="260"> <img src="images/phone-security.png" alt="Security page on a phone" width="260">
+<img src="images/phone.png" alt="Network center on a phone" width="260"> <img src="images/phone-switches.png" alt="Switches page on a phone" width="260"> <img src="images/phone-netlink.png" alt="Network center of a Netlink on a phone" width="260"> <img src="images/phone-security.png" alt="Security page on a phone" width="260">
 
 ## Common jobs, step by step
 
@@ -472,6 +563,13 @@ The same pages also fit a phone screen in the Home Assistant app.
 1. Open **Security**.
 2. Under **Watch for me**, turn on **Alert me when a camera goes offline**.
 3. For alerts on your phone, set up [Phone alerts](#phone-alerts).
+
+**Put cameras in their own VLAN**
+
+1. Make the VLAN on your router first, so that its devices get an address. The app shows it on the **Servers** page.
+2. Open **Network center > Switches**, turn on **Allow changes** and choose **Add VLAN**.
+3. Set the socket to your router to **Shared (tagged)**, and the sockets of the cameras to **Devices (untagged)**, then save.
+4. Click each camera socket and choose the new VLAN under **VLAN of the devices here**.
 
 ## Phone alerts
 
@@ -528,6 +626,8 @@ On the **Routers** page, choose **Show card**, then **Copy**. In Home Assistant,
 
 When a new version is out, Home Assistant shows an **Update** button in **Settings** and on the My Network app page. Choose **Update**. Your routers, logins, names and history stay.
 
+**On Windows**, save a backup on the **Routers** page first. End **Node.js** in Task Manager, then extract the new zip over the old folder.
+
 - **Update not showing yet?** Go to **Settings > Apps > Install app**, open the menu at the top right and choose **Check for updates**.
 - **Update by itself:** turn on **Auto update** on the My Network app page.
 - **What is new:** see the [list of changes](my_network/CHANGELOG.md).
@@ -537,7 +637,10 @@ Before you **remove** the app, choose **Save backup** on the **Routers** page. R
 ## Privacy and safety
 
 - Router passwords stay in the app's private folder in your Home Assistant. They are also part of Home Assistant backups, so keep those safe.
-- Keys for Proxmox, Tailscale and your ad blocker are kept in the same place. Each one is sent only to its own service.
+- Keys for Proxmox, Tailscale and your ad blocker, and logins of switches, are kept in the same place. Each one is sent only to its own service.
+- On Windows, passwords are encrypted for your Windows account.
+- SNMP version 2c and simple switch pages have no encryption. They are used only on your home network. Don't use a password there that you use anywhere else.
+- **Share this home** is off at first. It opens one port (48100) that answers only your home network and Tailscale, only with the right key, and only with a summary. Never forward this port on your router.
 - Your devices, history and passwords are not sent to anyone.
 - The app contacts the internet only to check the connection (1.1.1.1 and 8.8.8.8) and to run speed tests and find your public IP (Cloudflare). If you connect Tailscale, it also asks Tailscale for your device list. **Tools** contacts the address you enter, and the DNS check also asks 1.1.1.1 and 8.8.8.8.
 - The list of makers is part of the app, so a scan sends nothing to the internet.
@@ -561,12 +664,19 @@ Before you **remove** the app, choose **Save backup** on the **Routers** page. R
 | No total speed | Turn on UPnP in the router's settings. UPnP also lets devices at home open ports, so leave it off if you don't want that |
 | No devices on **Any brand, without a password** | Home Assistant must be on the same network as the router |
 | Several devices show as one | Some Wi-Fi extenders hide the devices behind them |
-| No Cudy controls | Install the Cudy Router integration, version 1.3.51 or newer. If you have more than one Cudy, choose the right one on the **Routers** page |
+| No cable alert | Open **Security** and look under **Watch for me**. A Cudy and routers without a login don't tell which socket has a cable |
+| Too many cable alerts | Turn off the alert for that socket: **Security > Watch for me > Choose the sockets** |
+| No SNMP answer from a switch | Turn on SNMP version 2c on the switch, allow the address of the computer My Network runs on, and check the community name |
+| "This switch has another web page" | The app does not know this model. Choose **SNMP**, if the switch has it |
+| VLANs of a switch can only be viewed | Its firmware has another page or a trunk group, or the SNMP write community is missing |
+| The other home does not answer | Check that Tailscale is connected in both homes and that sharing is on there. In Home Assistant, turn off **Userspace networking** in the Tailscale app of the home where you view it |
+| No Cudy restart or Wi-Fi switches | Install the Cudy Router integration, version 1.3.51 or newer. If you have more than one Cudy, choose the right one on the **Routers** page |
 | No **Block internet** button | Open the device. The reason and what to do are shown there |
 | A blocked device still works | It may have changed its private Wi-Fi address, or be using mobile data. Open connections can last a little longer |
 | Netlink Wi-Fi did not come back by itself | The router ended the login. Type the code again on the **Dashboard**, or turn the Wi-Fi on at the router |
 | A device shows an address instead of a name | Click it and enter your own name |
 | **Show routers as devices** does not turn on | Install the Mosquitto broker app and add the MQTT integration first |
+| Old logo still shows | Reload the page. In Home Assistant, clear the cache of the browser or phone app |
 | Lights and lines don't move | Choose **Start animations** at the top |
 | Proxmox shows, but with few details | It is read through its Home Assistant integration. Connect it with a key on the **Servers** page |
 | Proxmox or Tailscale says the key does not work | Make a new key and check its rights. A normal Tailscale API key ends after 90 days at the latest |

@@ -1,1 +1,1 @@
-See your home network in one panel, with any router. Live traffic, blinking router sockets, controls, blocking, security check, automation, alerts and speed tests.
+Your whole home network in one panel, with any router. Live lights for every router, switch and device, cable alerts, controls, VLANs, blocking, security check, automation, speed tests, and a second home through Tailscale.

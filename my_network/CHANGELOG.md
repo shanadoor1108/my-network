@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.0
+
+- **Alert when a cable is unplugged:** within seconds, with the name of the socket. For Netlink and OpenWrt routers, TP-Link models that show their sockets, managed switches, and the computer the app runs on. A loose cable gives one clear alert instead of many
+- **Managed switches** of any brand with SNMP, and many small web-managed switches without it: every socket with its lights, cable speed, VLAN and devices
+- **Control a switch:** sockets on and off, VLANs, and traffic limits where the switch allows it. Off until you turn it on, and the sockets that lead to your router or to this app are protected
+- **All homes on one page:** see a second home through Tailscale, with its speed, routers, sockets and alerts. Encrypted, and only for viewing
+- **Full access for Cudy:** Wi-Fi name, password and channel, guest Wi-Fi, port forwards, fixed addresses, DNS, UPnP and firewall
+- **Full access for Netlink:** Wi-Fi name and channel, firewall, attack protection and UPnP. You can also close remote access and remove port forwards
+- **New logo**
+
+Good to know: managed switches, full access for Cudy and Netlink, and the page with all homes were tested with simulated equipment only. Please [tell us](https://github.com/shanadoor1108/my-network/issues) how they work for you.
+
 ## 0.10.0
 
 - **New menu at the top** with symbols and animations. **Stop animations** turns all movement off, and they now also work when Windows has its own animations turned off

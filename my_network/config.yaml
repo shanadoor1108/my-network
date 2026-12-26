@@ -1,6 +1,6 @@
 name: "My Network"
-description: "See your router, devices and internet use in one panel. Controls for Cudy, OpenWrt, Netlink and more"
-version: "0.10.0"
+description: "Your whole home network in one panel: routers of any brand, managed switches, devices, alerts and controls"
+version: "0.11.0"
 slug: "my_network"
 init: false
 arch:

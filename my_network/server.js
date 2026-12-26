@@ -1,4 +1,4 @@
-// My Network: dashboard for home routers. Cudy (stock firmware), OpenWrt, Netlink fibre, TP-Link, ASUS and FRITZ!Box with a login, any other router without a password.
+// My Network: dashboard for home routers. Cudy (stock firmware), OpenWrt, Netlink fibre, TP-Link, ASUS and FRITZ!Box with a login, any other router without a password. Managed switches too.
 // The same files run on Windows (http://localhost:3001) and as a Home Assistant app.
 // Windows: passwords are kept only if you choose Save, encrypted by Windows for your account.
 // Home Assistant: passwords are kept in this app's private data folder.
@@ -66,7 +66,7 @@ async function cudyFetch(s, p, opts = {}) {
     const [k, ...v] = c.split(';')[0].split('=');
     s.jar.set(k.trim(), v.join('='));
   }
-  return { status: res.status, html: await res.text() };
+  return { status: res.status, html: await res.text(), to: res.headers.get('location') };
 }
 const isLogin = r => r.status === 403 || /name="luci_password"/.test(r.html);
 
@@ -450,11 +450,11 @@ function hguNets(html) {
   return [0, 1].map(i => ({ i, name: get('ssid_drv', i), band: { 1: '2.4 GHz', 2: '5 GHz' }[get('Band2G5GSupport', i)], off: get('wlanDisabled', i), channel: get('channel_drv', i) })).filter(n => n.band && n.off != null).map(n => ({ i: n.i, name: n.name || n.band, band: n.band, channel: n.channel || '–', on: n.off === '0' }));
 }
 // Fills in the router's own Wi-Fi form with the values it shows, as its page does.
-function hguWifiForm(html, i) {
+function hguWifiForm(html, i, over = {}) {
   const out = {}, last = html.slice(html.lastIndexOf('<script')), set = (n, how) => (new RegExp('wlanSetup\\.' + n + '\\.' + how + '\\s*=\\s*"?(\\d+)').exec(last) || [])[1];
   const boxes = new Map([...html.matchAll(/<input\b[^>]*>/gi)].map(m => [attrOf(m[0], 'name'), m[0]])), value = n => attrOf(boxes.get(n) || '', 'value') || '', picks = {};
   for (const [, head, body] of html.matchAll(/<select\b([^>]*)>([\s\S]*?)<\/select>/gi)) { const n = attrOf(' ' + head, 'name'), all = [...body.matchAll(/<option\b([^>]*)>/gi)].map(m => ({ v: attrOf(' ' + m[1], 'value') || '', on: /\bselected\b/i.test(m[1]) })), at = set(n, 'selectedIndex'); picks[n] = set(n, 'value') ?? (at != null ? all[+at]?.v : null) ?? (all.find(o => o.on) || all[0])?.v ?? ''; }
-  const ssid = value('ssid'), chan = ([...html.matchAll(/defaultChan\s*=\s*(\d+)/g)].at(-1) || [])[1], band = +picks.band, two = value('Band2G5GSupport') === '1';
+  const ssid = over.ssid ?? value('ssid'), chan = over.chan ?? ([...html.matchAll(/defaultChan\s*=\s*(\d+)/g)].at(-1) || [])[1], band = +picks.band, two = value('Band2G5GSupport') === '1';
   if (value('wlan_idx') !== String(i)) throw new Refused('The router opened another Wi-Fi than the one you chose, so nothing was changed.');
   // Without these the Wi-Fi could not be turned on again in the same way.
   if (!ssid || /[^\x20-\x7e]/.test(ssid) || !Number.isInteger(band) || picks.band === '' || chan == null || !picks.regdomain_demo) throw new Refused('This router’s Wi-Fi page is different from the one this app knows, so nothing was changed.');
@@ -750,7 +750,7 @@ function store(name, data) {
 
 // ---------- routers ----------
 const KINDS = {
-  cudy: { name: 'Cudy', login: cudyLogin, status: cudyStatus, logout: s => cudyFetch(s, LUCI + 'admin/logout'), user: 'admin' },
+  cudy: { name: 'Cudy', login: cudyLogin, status: s => inTurn(s, () => cudyStatus(s)), logout: s => cudyFetch(s, LUCI + 'admin/logout'), user: 'admin' },
   openwrt: { name: 'OpenWrt', login: openwrtLogin, status: openwrtStatus, logout: s => ubus(s, 'session', 'destroy'), user: 'root' },
   other: { name: 'My router', login: async (base, password, user, k) => ({ k, seen: new Map(), marks: [], bad: 0 }), status: otherStatus, logout: async () => {}, user: '' },
   netlink: { name: 'Netlink', login: hguLogin, status: s => inTurn(s, () => hguStatus(s)), logout: async () => {}, user: 'admin', wifi: hguWifi, reboot: hguReboot, block: hguBlock, why: s => s.audit ? hguWhy(s, s.filter) : 'Reading the router’s block list…' },
@@ -762,7 +762,8 @@ const native = r => !!r && !!KINDS[r.kind]?.wifi;     // this app changes the ro
 const plainKind = r => !['cudy', 'openwrt'].includes(r.kind), BANDS = ['2.4 GHz', '5 GHz', '6 GHz'];
 const open = k => router(k)?.kind === 'other';       // needs no login
 const plainAddress = a => String(a || '').trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
-const settings = load('settings.json', { devices: {}, events: [], jobs: [], outages: [], tests: [], paused: {}, extras: [], rules: [], auto: { on: HA, time: '03:30' }, weekly: { on: true }, month: { limit: 0, day: 1, router: '' }, heal: { on: false, router: '', wait: 10 }, daily: { on: false, time: '21:00' }, mqtt: { on: false }, guard: { change: true, cameras: false, upload: 0 }, fine: {}, finger: {}, services: {}, scan: null, changes: [] });
+const settings = load('settings.json', { devices: {}, events: [], jobs: [], outages: [], tests: [], paused: {}, extras: [], rules: [], auto: { on: HA, time: '03:30' }, weekly: { on: true }, month: { limit: 0, day: 1, router: '' }, heal: { on: false, router: '', wait: 10 }, daily: { on: false, time: '21:00' }, mqtt: { on: false }, guard: { change: true, cameras: false, upload: 0, cable: true }, switches: [], homes: [], quiet: [], share: { on: false, name: '', port: 48100 }, fine: {}, finger: {}, services: {}, scan: null, changes: [] });
+settings.guard.cable ??= true;
 // A copy made for someone else (shared.txt) starts empty.
 settings.routers ??= fs.existsSync(path.join(__dirname, 'shared.txt')) ? [] : [
   { id: 'cudy', kind: 'cudy', name: 'Cudy WR3000', address: plainAddress(HA ? OPT.cudy_address : process.env.CUDY || '192.168.10.1') },
@@ -1018,7 +1019,7 @@ function watchUpload(d, now) {
 function noteChange(k, now) {
   if (!now) return; const old = settings.finger[k], diff = Object.keys(now).filter(x => now[x] != null && old?.[x] !== now[x]), told = diff.filter(x => old?.[x] != null); if (!diff.length) return;
   const cut = v => clean(String(v).replace(/,/g, ' ·')).slice(0, 60) || 'none'; settings.finger[k] = { ...old, ...Object.fromEntries(diff.map(x => [x, now[x]])) }; saveSettings();
-  if (told.length && settings.guard.change) alertUser('security', clean(router(k)?.name) + ': settings changed', told.map(x => x === 'Firewall rules' ? 'The list of firewall rules changed' : x + ': ' + cut(old[x]) + ' → ' + cut(now[x])).join('\n') + '\nIf this was not you or your provider, change the router’s password.');
+  if (told.length && settings.guard.change && !(Date.now() - (ownChange[k] || 0) < 180000)) alertUser('security', clean(router(k)?.name) + ': settings changed', told.map(x => x === 'Firewall rules' ? 'The list of firewall rules changed' : x + ': ' + cut(old[x]) + ' → ' + cut(now[x])).join('\n') + '\nIf this was not you or your provider, change the router’s password.');
 }
 const isCam = (mac, k) => { const o = settings.devices[mac] || {}; return o.type ? o.type === 'camera' : /cam|ezviz|hikvision|dahua|\bcs-|doorbell/i.test(o.name || k.name || ''); };
 function count(k, data) {
@@ -1088,7 +1089,7 @@ async function read(k) {
     const data = await KINDS[router(k).kind].status(a.s);
     if (active[k] !== a) return;
     a.data = { ...data, t: Date.now() }; a.error = null; a.good = Date.now();
-    count(k, data); noteLink(k, data.link); noteFibre(k, data.fibre); noteChange(k, data.finger);
+    count(k, data); noteLink(k, data.link); noteFibre(k, data.fibre); noteChange(k, data.finger); watchCables(k, router(k).name, data.jacks);
   } catch (e) {
     if (active[k] !== a) return;
     if (e instanceof LoggedOut) {
@@ -1107,12 +1108,12 @@ async function read(k) {
       }
     }
     if (!a.error) console.error(k, e.message);
-    a.error = 'Can’t reach this router. Trying again…'; a.failed = (a.failed || 0) + 1;
+    cableAway(k); a.error = 'Can’t reach this router. Trying again…'; a.failed = (a.failed || 0) + 1;
   }
   a.timer = setTimeout(read, a.error ? Math.max(5000, POLL[router(k).kind]) : POLL[router(k).kind], k);
 }
 function drop(k, message) {
-  clearTimeout(active[k]?.timer); delete active[k]; if (message) ended[k] = message; else delete ended[k];
+  cableAway(k); clearTimeout(active[k]?.timer); delete active[k]; if (message) ended[k] = message; else delete ended[k];
   for (const mine of sessions.values()) mine.delete(k);
   if (HA && message) later(k, 60000);
 }
@@ -1548,7 +1549,7 @@ async function services() {
   try {
     const jobs = []; if (due(host0.t, 2500, 60000)) jobs.push(readPorts()); if (HA && due(haAt, 15000, 60000)) { haAt = now; jobs.push(readHa()); }
     if (due(px.t, 6000, 60000)) jobs.push(readPve()); if (due(ts.t, 60000, 300000)) jobs.push(readTs()); if (due(ad.t, 10000, 60000)) jobs.push(readAd());
-    await Promise.all(jobs.map(j => j.catch(e => console.error('Services:', e.message)))); watchServices();
+    await Promise.all(jobs.map(j => j.catch(e => console.error('Services:', e.message)))); watchServices(); watchSwitches(); readHomes(); if (host0.t) watchCables('', HA ? 'the Home Assistant computer' : 'this computer', host0.ports);
   } finally { serving = false; }
 }
 const proxmoxNow = () => setup0('proxmox') ? px.data : fromHa.proxmox, dnsNow = () => setup0('dns') ? ad.data : fromHa.dns, tailNow = () => setup0('tailscale') ? ts.data : fromHa.tailscale, away = {};
@@ -1588,7 +1589,9 @@ function vlanList() {
 }
 // Virtual machines hang behind the Proxmox server in the data flow. Address -> address of the server.
 function behind() {
-  const p = proxmoxNow(), ip = setup0('proxmox')?.address.split(':')[0] || px.haHost, out = new Map(); if (!p || !ip) return out; const box = Object.entries(usage.known).filter(([, x]) => x.ip === ip).sort((a, b) => b[1].last - a[1].last)[0]?.[0]; if (!box) return out;
+  const p = proxmoxNow(), ip = setup0('proxmox')?.address.split(':')[0] || px.haHost, out = new Map();
+  for (const x of settings.switches) { const d = sw[x.id]?.data, keep = keepPorts(d), at = d?.mac && known(d.mac) ? d.mac : Object.entries(usage.known).filter(([, y]) => y.ip === host(x)).sort((a, b) => b[1].last - a[1].last)[0]?.[0]; if (keep && at) for (const m of d.macs) if (m.port && !keep.includes(m.port) && m.mac !== at) out.set(m.mac, at); }
+  if (!p || !ip) return out; const box = Object.entries(usage.known).filter(([, x]) => x.ip === ip).sort((a, b) => b[1].last - a[1].last)[0]?.[0]; if (!box) return out;
   for (const m of Object.keys(p.macs || {})) out.set(m, box); if (HA && !p.macs && /qemu|kvm|proxmox/i.test(dmi)) for (const m of ownMacs()) out.set(m, box); out.delete(box); return out;
 }
 const dmi = (() => { try { return fs.readFileSync(process.env.DMI || '/sys/class/dmi/id/sys_vendor', 'utf8'); } catch { return ''; } })();
@@ -1665,9 +1668,10 @@ async function runTool(b) {
 const arr0 = v => Array.isArray(v) ? v.map(String) : v == null || v === '' ? [] : String(v).split(/\s+/);
 const uci = async (s, config) => Object.entries((await ubus(s, 'uci', 'get', { config })).values || {}).map(([id, x]) => ({ ...x, id }));
 const upRoute = async s => ((await ubus(s, 'network.interface', 'dump')).interface || []).find(i => i.up && i.route?.some(r => r.target === '0.0.0.0' && r.mask === 0));
-function setupOf(k) { const r = router(k), a = active[k]; if (!r?.full || r.kind !== 'openwrt') throw new Refused('Full access is off for this router.'); if (!a?.data || a.error) throw new Refused('Log in to this router first.'); return a.s; }
+function setupOf(k) { const r = router(k), a = active[k]; if (!r?.full || !FULL.includes(r.kind)) throw new Refused('Full access is off for this router.'); if (!a?.data || a.error) throw new Refused('Log in to this router first.'); return a.s; }
 const wasOf = { iface: x => String(x.ssid || ''), redirect: x => [x.name, x.src_dport, x.dest_ip].join('|'), host: x => [arr0(x.mac).join(), x.ip].join('|'), rule: x => String(x.name || '') };
 async function readSetup(k) {
+  if (FORMS[router(k)?.kind]) return readForms(k);
   const s = setupOf(k), soft = p => p.catch(() => []); const [w, fw, dh, main, dump] = await Promise.all([soft(uci(s, 'wireless')), soft(uci(s, 'firewall')), soft(uci(s, 'dhcp')), upRoute(s).catch(() => null), ubus(s, 'network.interface', 'dump').catch(() => ({}))]);
   if (!w.length && !fw.length) throw new Refused('This router did not show its settings. Try again.');
   const lan = (dump.interface || []).find(i => i.interface === 'lan')?.['ipv4-address']?.[0], live = await ubus(s, 'luci-rpc', 'getWirelessDevices').catch(() => ({})), bandOf = r => ({ '2g': '2.4 GHz', '5g': '5 GHz', '6g': '6 GHz' })[r?.band] || r?.id || '', ifs = w.filter(x => x['.type'] === 'wifi-iface'), sta = x => !!x.mode && x.mode !== 'ap';
@@ -1678,7 +1682,7 @@ async function readSetup(k) {
     forwards: fw.filter(x => x['.type'] === 'redirect' && x.target !== 'SNAT').map(x => ({ id: x.id, was: wasOf.redirect(x), name: String(x.name || ''), proto: arr0(x.proto).join(' + ') || 'tcp + udp', port: String(x.src_dport || 'all'), to: String(x.dest_ip || 'this router'), toPort: String(x.dest_port || x.src_dport || ''), on: x.enabled !== '0' })),
     fixed: dh.filter(x => x['.type'] === 'host' && x.ip).map(x => ({ id: x.id, was: wasOf.host(x), name: String(x.name || ''), mac: arr0(x.mac).join(' ').toUpperCase(), ip: String(x.ip) })), dns: arr0(dns0?.server).filter(x => !x.startsWith('/')), dnsOk: !!dns0,
     rules: fw.filter(x => x['.type'] === 'rule' && x.name && !/^mynet_/.test(x.id)).map(x => ({ id: x.id, was: wasOf.rule(x), name: String(x.name), on: x.enabled !== '0', what: [String(x.target || ''), 'from ' + (x.src === '*' ? 'everywhere' : x.src || 'this router'), x.dest ? 'to ' + (x.dest === '*' ? 'everywhere' : x.dest) : '', arr0(x.proto).join('/'), x.dest_port ? 'port ' + arr0(x.dest_port).join(', ') : ''].filter(Boolean).join(' ') })),
-    changes: settings.changes.filter(c => c.router === k).slice(0, 20).map(c => ({ id: c.id, t: c.t, title: c.title, from: c.from, to: c.to, undo: !!c.undo && !c.undone, undone: !!c.undone })) };
+    kind: 'openwrt', changes: changesOf(k) };
 }
 // ops: { op: 'set' | 'add' | 'drop', config, section, type, values, options }
 async function wrtApply(s, ops, radiosUp = []) {
@@ -1697,6 +1701,7 @@ async function wrtApply(s, ops, radiosUp = []) {
 const wifiName = v => { const n = String(v ?? '').trim(); if (!n || Buffer.byteLength(n) > 32 || /[\u0000-\u001f\u007f]/.test(n)) throw new Refused('A Wi-Fi name has 1 to 32 characters.'); return n; }, wifiKey = v => { const p = String(v ?? ''); if (!/^[\x20-\x7e]{8,63}$/.test(p)) throw new Refused('A Wi-Fi password has 8 to 63 letters, numbers or signs.'); return p; };
 const portOf = v => { const m = /^(\d{1,5})(?:-(\d{1,5}))?$/.exec(String(v ?? '').trim()); if (!m || +m[1] < 1 || +m[1] > 65535 || (m[2] && (+m[2] <= +m[1] || +m[2] > 65535))) throw new Refused('Enter a port from 1 to 65535, or a range such as 8000-8010.'); return m[0]; };
 async function changeSetup(k, c) {
+  if (FORMS[router(k)?.kind]) return changeForms(k, c);
   const s = setupOf(k), now = await readSetup(k), rand = () => 'mynet_' + crypto.randomBytes(4).toString('hex'), same = (list, kind) => { const x = list.find(y => y.id === c.id); if (!x || x.was !== c.was) throw new Refused('This changed on the router in the meantime. Open the settings again.'); return x; };
   const inLan = v => { const ip = String(v ?? '').trim(), [a, m] = now.lan.split('/'), size = 2 ** (32 - m); if (!net.isIPv4(ip) || !now.lan || Math.floor(num4(ip) / size) !== Math.floor(num4(a) / size) || ip === a || num4(ip) % size === 0 || num4(ip) % size === size - 1) throw new Refused('Enter an address inside this router’s own network' + (now.lan ? ' (' + now.lan + ').' : '.')); return ip; };
   let ops, title, from = '', to = '', undo = [], up = []; const radioUp = id => now.radios.filter(r => r.id === id && r.on).map(r => r.id), rawOf = async (config, id) => (await uci(s, config)).find(x => x.id === id) || {};
@@ -1725,6 +1730,7 @@ async function changeSetup(k, c) {
   settings.changes.unshift({ id: crypto.randomBytes(6).toString('hex'), t: Date.now(), router: k, title, from, to, undo }); settings.changes.length = Math.min(settings.changes.length, 60); logIt(clean(router(k).name) + ': ' + clean(title) + ' changed'); return {};
 }
 async function undoSetup(k, id) {
+  if (FORMS[router(k)?.kind]) return undoForms(k, id);
   const s = setupOf(k), c = settings.changes.find(x => x.id === id && x.router === k); if (!c?.undo || c.undone) throw new Refused('This change can’t be put back here.');
   const all = {}; for (const o of c.undo) { const list = all[o.config] ??= await uci(s, o.config), x = list.find(y => y.id === o.section); if (o.op !== 'add' && (!x || (o.type && x['.type'] !== o.type) || Object.entries(o.expect || {}).some(([n, v]) => String(x[n] ?? '') !== v))) throw new Refused('This was changed again in the meantime, so it was left as it is.'); }
   await wrtApply(s, c.undo.map(({ expect, ...o }) => o)); c.undone = true; logIt(clean(router(k).name) + ': ' + clean(c.title) + ' put back'); return {};
@@ -1735,6 +1741,374 @@ function wrtVlans(values) {
   for (const x of all) { if (x['.type'] === 'bridge-vlan') add(+x.vlan, String(x.device || ''), arr0(x.ports).join(' ')); if (x['.type'] === 'switch_vlan') add(+(x.vid || x.vlan), String(x.device || ''), String(x.ports || '')); if (x['.type'] === 'device' && x.type === '8021q') add(+x.vid, String(x.name || ''), String(x.ifname || '')); if (x['.type'] === 'interface') for (const d of [...arr0(x.device), ...arr0(x.ifname)]) { const m = /^([a-z][\w-]*)\.(\d+)$/.exec(d); if (m && !out.some(y => y.id === +m[2])) add(+m[2], d, m[1]); } }
   return out;
 }
+
+// ---------- cables: tells within seconds when one is unplugged ----------
+const QUICK = !!process.env.POLL, SETTLE = QUICK ? 700 : 60000, sockets = new Map();      // where -> { ports, hold, lost }
+const cableKey = (where, name) => where + '|' + name;
+function cableAway(where) { const x = sockets.get(where); if (x) x.lost = true; }      // the router itself is silent: wait until it settled
+function watchCables(where, label, list, now = Date.now()) {
+  list = (list || []).filter(j => ['lan', 'wan', 'fibre'].includes(j.kind)); if (!list.length) return;
+  let x = sockets.get(where); if (!x) { sockets.set(where, { hold: 0, ports: new Map(list.map(j => [j.name, { on: !!j.on, flips: [], quiet: 0 }])) }); return; }
+  if (x.lost) { x.lost = false; x.hold = now + SETTLE; } if (now < x.hold) return;
+  const off = [], back = [];
+  for (const j of list) {
+    const p = x.ports.get(j.name), on = !!j.on; if (!p) { x.ports.set(j.name, { on, flips: [], quiet: 0 }); continue; } if (p.on === on) continue;
+    p.on = on; p.flips = [...p.flips.filter(t => now - t < 600000), now]; if (!settings.guard.cable || settings.quiet.includes(cableKey(where, j.name)) || now < p.quiet) continue;
+    if (p.flips.length >= 6) { p.quiet = now + 600000; p.flips = []; alertUser('cable', 'Loose cable: ' + clean(j.name) + ' on ' + clean(label), 'It keeps losing contact. Check both plugs, or try another cable. No more alerts about this socket for 10 minutes.'); continue; }
+    (on ? back : off).push(j);
+  }
+  const names = l => l.map(j => clean(j.name)).join(', '), who = l => [...new Set(l.flatMap(j => j.who || []))].slice(0, 4).join(', ');
+  if (off.length) alertUser('cable', (off.length > 1 ? 'Cables unplugged: ' : off[0].kind === 'fibre' ? 'Fibre connection lost: ' : 'Cable unplugged: ') + names(off) + ' on ' + clean(label), (who(off) ? 'It had: ' + who(off) + '. ' : '') + (off[0].kind === 'fibre' ? 'Check the fibre cable, or ask your provider.' : 'Or the device on it was turned off. ') + clock(now));
+  if (back.length) alertUser('cable', (back.length > 1 ? 'Cables connected again: ' : 'Connected again: ') + names(back) + ' on ' + clean(label), clock(now));
+}
+
+// ---------- managed switches ----------
+// web:  switches with a small web page of their own, sold under many brand names
+// snmp: any other managed switch, through SNMP, the standard language of network equipment
+const sw = {}, switchOf = id => settings.switches.find(x => x.id === id), SWPOLL = Number(process.env.POLL || 3000);
+const trs = html => [...html.matchAll(/<tr\b[^>]*>([\s\S]*?)(?=<\/tr>|<tr\b|<\/table>|$)/gi)].map(m => [...m[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)(?=<\/t[dh]>|<t[dh]\b|$)/gi)].map(c => text(c[1])));
+const portNo = v => { const m = /^(?:port\s*)?(\d{1,3})$/i.exec(v || ''); return m ? +m[1] : null; };
+const linkRate = v => { const m = /^(\d+(?:\.\d+)?)\s*([GM]?)/i.exec(v || ''); return m ? Math.round(+m[1] * (/g/i.test(m[2]) ? 1000 : 1)) : null; };
+function webCall(a, p, form, ms = 9000) {      // these switches have a very small web server: one short request at a time
+  return new Promise((done, fail) => {
+    const body = form ? new URLSearchParams(form).toString() : '', [h, port] = a.address.split(':');
+    const q = http.request({ host: h, port: +port || 80, path: p, method: form ? 'POST' : 'GET', agent: false, timeout: ms, insecureHTTPParser: true, headers: { Referer: `http://${a.address}/`, ...(a.cookie && { Cookie: a.cookie }), ...(form && { 'Content-Type': 'application/x-www-form-urlencoded', 'Content-Length': Buffer.byteLength(body) }) } }, r => {
+      let b = ''; r.setEncoding('latin1'); r.on('data', c => { b += c; if (b.length > 600000) q.destroy(new Error('page too long')); }); r.on('end', () => done({ status: r.statusCode, html: b })); r.on('error', fail); });
+    q.on('timeout', () => q.destroy(new Error('no answer'))); q.on('error', fail); q.end(body || undefined);
+  });
+}
+const webLoggedOut = r => /location\.replace\(["']\/login\.cgi["']\)/.test(r.html) || (/login\.cgi/i.test(r.html) && /type=["']?password/i.test(r.html));
+async function webLogin(a, user, password) {
+  const first = await webCall(a, '/login.cgi'); if (first.status !== 200 || !/login\.cgi|type=["']?password/i.test(first.html)) throw new Refused('This switch has another web page than the one this app knows. Choose SNMP instead.');
+  const hash = md5(user + password); a.cookie = 'admin=' + hash; a.at = Date.now();
+  const r = await webCall(a, '/login.cgi', { username: user, password, language: 'EN', Response: hash }); if (webLoggedOut(r)) throw new Refused('The switch did not accept this username and password.');
+  const i = await webCall(a, '/info.cgi'); if (webLoggedOut(i)) throw new Refused('The switch did not accept this username and password.'); if (!/Firmware Version|Device Model/i.test(i.html)) throw new Refused('This switch has another web page than the one this app knows. Choose SNMP instead.');
+}
+async function webPage(a, p) {
+  let r = await webCall(a, p);
+  if (webLoggedOut(r)) { if (Date.now() - a.at < (QUICK ? 300 : 30000)) throw new Error('someone else is logged in'); await webLogin(a, a.user, a.password); r = await webCall(a, p); if (webLoggedOut(r)) throw new Error('someone else is logged in'); }
+  if (r.status !== 200) throw new Error('answered ' + r.status); return r.html;
+}
+const members = v => { const ports = []; let odd = false; for (const x of String(v || '').split(',').map(y => y.trim()).filter(y => y && !/^-+$|^none$/i.test(y))) { const m = /^(\d+)(?:-(\d+))?$/.exec(x); if (!m) { odd = true; continue; } for (let i = +m[1]; i <= +(m[2] || m[1]) && ports.length < 128; i++) ports.push(i); } return { ports, odd }; };
+async function webVlans(a) {
+  const soft = p => webPage(a, p).catch(() => ''), html = await soft('/vlan.cgi?page=static'), based = await soft('/vlan.cgi?page=port_based'); let odd = false;
+  const list = trs(html).filter(c => c.length >= 5 && /^\d{1,4}$/.test(c[0]) && +c[0] > 0 && +c[0] < 4095).map(c => { const [m, t, u] = [members(c[2]), members(c[3]), members(c[4])]; odd ||= m.odd || t.odd || u.odd; return { id: +c[0], name: text40(c[1]), tagged: t.ports, untagged: u.ports }; });
+  const pvid = new Map(trs(based).filter(c => c.length >= 3 && portNo(c[0]) && /^\d+$/.test(c[1])).map(c => [portNo(c[0]), { id: +c[1], accept: /un-?tag/i.test(c[2]) ? 2 : /tag/i.test(c[2]) ? 1 : 0 }]));
+  return { list: list.length ? list : null, pvid, form: /vlanPort_0/.test(html) && !odd && pvid.size > 0, odd };
+}
+async function webRead(a) {
+  const t = Date.now(), rows = trs(await webPage(a, '/port.cgi')), stats = trs(await webPage(a, '/port.cgi?page=stats')), head = stats.find(c => c.some(x => /Link Status/i.test(x))) || [], col = re => head.findIndex(x => re.test(x));
+  if (!a.info || t - a.info.t > 600000) { const f = Object.fromEntries(trs(await webPage(a, '/info.cgi')).filter(c => c.length === 2)); a.info = { t, model: f['Device Model'] || '', firmware: f['Firmware Version'] || '', mac: upMac(f['MAC Address']) }; }
+  if (!a.table || t - a.table.t > (QUICK ? 600 : 15000)) a.table = { t, list: trs(await webPage(a, '/mac.cgi?page=fwd_tbl').catch(() => '')).filter(c => c.length >= 5 && upMac(c[1])).map(c => ({ mac: upMac(c[1]), vlan: +c[2] || null, port: portNo(c[4]) })) };
+  if (!a.slow || t - a.slow.t > (QUICK ? 900 : 60000)) { const lim = trs(await webPage(a, '/port.cgi?page=bw_ctrl').catch(() => '')).filter(c => c.length === 3 && portNo(c[0])); a.slow = { t, vlans: await webVlans(a), limits: new Map(lim.map(c => [portNo(c[0]), c.slice(1).map(x => { const m = /^(\d+)/.exec(x); return m ? +m[1] : 0; })])) }; }
+  const cfg = new Map(rows.filter(c => c.length >= 2 && portNo(c[0]) && /^(en|dis)able/i.test(c[1])).map(c => [portNo(c[0]), c])), seen = new Map(stats.filter(c => c.length >= 4 && portNo(c[0])).map(c => [portNo(c[0]), c])); if (!cfg.size) throw new Error('the port list was not understood');
+  const cell = (c, i) => i >= 0 && /^\d+$/.test(c?.[i] || '') ? +c[i] : null, [tb, rb, tp, rp, te, re] = [/tx.*(byte|octet)/i, /rx.*(byte|octet)/i, /tx.*good.*pkt|tx.*packet/i, /rx.*good.*pkt|rx.*packet/i, /tx.*bad/i, /rx.*bad/i].map(col), linkAt = col(/Link Status/i);
+  const act = levels(a, new Map([...seen].filter(([, c]) => cell(c, tp) != null && cell(c, rp) != null).map(([n, c]) => [n, { t: Date.now(), tx: cell(c, tp), rx: cell(c, rp) }])));
+  const ports = [...cfg].sort((x, y) => x[0] - y[0]).map(([n, c]) => { const s = seen.get(n), on = linkAt >= 0 && s ? /up/i.test(s[linkAt]) : /\d/.test(c[3] || ''), v = tb >= 0 && rb >= 0 ? portRate(a, n, cell(s, rb) ?? NaN, cell(s, tb) ?? NaN) : null, lim = a.slow.limits.get(n);
+    return { n, name: 'Port ' + n, on, enabled: /^en/i.test(c[1]), speed: on ? linkRate(c[3]) : null, down: v ? on ? v.tx : 0 : null, up: v ? on ? v.rx : 0 : null, act: act.get(n) || null, bad: (cell(s, te) || 0) + (cell(s, re) || 0), pvid: a.slow.vlans.pvid.get(n)?.id ?? null, limIn: lim ? lim[0] : null, limOut: lim ? lim[1] : null }; });
+  return { model: a.info.model, firmware: a.info.firmware, mac: a.info.mac, uptime: null, ports, vlans: a.slow.vlans.list, macs: a.table.list, can: { port: cfg.values().next().value.length >= 6, limit: a.slow.limits.size > 0, vlan: a.slow.vlans.form, save: true, reboot: true }, why: a.slow.vlans.odd ? 'This switch has a trunk group, so VLANs can only be viewed here.' : a.slow.vlans.list && !a.slow.vlans.form ? 'The firmware of this switch has another VLAN page, so VLANs can only be viewed here.' : '' };
+}
+async function webSend(a, p, form) { const r = await webCall(a, p, form, 15000); if (webLoggedOut(r)) throw new Refused('The switch ended the login. Try again in a minute.'); const m = /alertmsg=([^'"&]+)/.exec(r.html); if (m) { let why = m[1]; try { why = decodeURIComponent(why.replace(/\+/g, ' ')); } catch {} throw new Refused('The switch answered: ' + clean(why)); } if (r.status >= 400) throw new Refused('The switch did not accept this.'); }
+const web = {
+  // Its speed and flow control are sent in the same form, so they are read first and sent back unchanged.
+  async port(a, n, on) {
+    const html = await webPage(a, '/port.cgi'), c = trs(html).find(x => x.length >= 6 && portNo(x[0]) === n), norm = v => String(v || '').replace(/[\s/]/g, '').toLowerCase().replace(/(\d)m/, '$1'), form = html.split(/<form\b/i).find(f => new RegExp('<option\\s+value=["\']?' + (n - 1) + '["\']?[^>]*>\\s*Port\\s*' + n + '\\b', 'i').test(f)) || '', list = /<select\b[^>]*name=["']?speed_duplex[\s\S]*?<\/select>/i.exec(form)?.[0] || '', speed = [...list.matchAll(/<option\s+value=["']?(\d+)["']?[^>]*>([^<]*)/gi)].find(m => norm(m[2]) === norm(c?.[2]));
+    if (!c || !speed) throw new Refused('This switch’s port page is different from the one this app knows, so nothing was changed.'); await webSend(a, '/port.cgi', { portid: n - 1, state: on ? 1 : 0, speed_duplex: speed[1], flow: /^on/i.test(c[4]) ? 1 : 0, cmd: 'port' });
+  },
+  limit: (a, n, dir, kbps) => webSend(a, '/port.cgi?page=bwctrl', { portid: n - 1, type: dir === 'in' ? 0 : 1, state: kbps ? 1 : 0, rate: kbps || 'Unlimited', cmd: 'bandwidthcontrol' }),
+  vlan: (a, v, all) => webSend(a, '/vlan.cgi?page=static', { vid: v.id, name: v.name, ...Object.fromEntries(all.map(n => ['vlanPort_' + (n - 1), v.untagged.includes(n) ? 0 : v.tagged.includes(n) ? 1 : 2])) }),
+  vlanDel: (a, id) => webSend(a, '/vlan.cgi?page=getRmvVlanEntry', { ['remove_' + id]: 'on', Delete: '    Delete    ' }),
+  pvid: (a, n, id) => webSend(a, '/vlan.cgi?page=port_based', { ports: n - 1, pvid: id, vlan_accept_frame_type: a.slow.vlans.pvid.get(n)?.accept ?? 0 }),
+  save: a => webSend(a, '/save.cgi', { cmd: 'save' }), reboot: a => webSend(a, '/reboot.cgi', { cmd: 'reboot' }).catch(e => { if (e instanceof Refused) throw e; })
+};
+
+// ---- SNMP: a small client of our own (version 2c, or 1 for old switches)
+const ber = (t, b) => Buffer.concat([Buffer.from(b.length < 128 ? [t, b.length] : b.length < 256 ? [t, 0x81, b.length] : [t, 0x82, b.length >> 8, b.length & 255]), b]);
+const berNum = (n, t = 2) => { const a = []; let v = BigInt(n); do { a.unshift(Number(v & 255n)); v >>= 8n; } while (v > 0n); if (a[0] & 128) a.unshift(0); return ber(t, Buffer.from(a)); };
+const berOid = o => { const p = o.split('.').map(Number), out = [p[0] * 40 + p[1]]; for (const x of p.slice(2)) { const s = [x % 128]; for (let y = Math.floor(x / 128); y > 0; y = Math.floor(y / 128)) s.unshift(y % 128 | 128); out.push(...s); } return ber(6, Buffer.from(out)); };
+function berRead(b, at = 0) {
+  if (at + 2 > b.length) throw new Error('bad SNMP answer'); const t = b[at]; let n = b[at + 1], i = at + 2; if (n & 128) { const c = n & 127; if (!c || c > 4 || i + c > b.length) throw new Error('bad SNMP answer'); n = b.readUIntBE(i, c); i += c; } if (i + n > b.length) throw new Error('bad SNMP answer'); return { t, v: b.subarray(i, i + n), end: i + n };
+}
+const berList = b => { const out = []; for (let i = 0; i < b.length;) { const x = berRead(b, i); out.push(x); i = x.end; } return out; };
+const uintOf = b => { let n = 0n; for (const x of b) n = n << 8n | BigInt(x); return Number(n); };
+const oidOf = b => { const out = [Math.min(2, Math.floor(b[0] / 40))]; out.push(b[0] - out[0] * 40); let v = 0; for (const x of b.subarray(1)) { v = v * 128 + (x & 127); if (!(x & 128)) { out.push(v); v = 0; } } return out.join('.'); };
+let snmpId = crypto.randomInt(1, 2 ** 30);
+function snmp(a, type, binds, { max = 0, community = a.read, ms = 1500, tries = 3 } = {}) {      // type: 0 get, 1 next, 3 set, 5 bulk
+  const id = snmpId = (snmpId + 1) % 2 ** 31, [h, port] = a.address.split(':'), pdu = ber(0xa0 | type, Buffer.concat([berNum(id), berNum(0), berNum(type === 5 ? max : 0), ber(0x30, Buffer.concat(binds.map(([o, v]) => ber(0x30, Buffer.concat([berOid(o), v || Buffer.from([5, 0])])))))]));
+  const packet = ber(0x30, Buffer.concat([berNum(a.v), ber(4, Buffer.from(community, 'latin1')), pdu]));
+  return new Promise((done, fail) => {
+    const c = dgram.createSocket('udp4'); let n = 0, timer; const end = (f, v) => { clearTimeout(timer); try { c.close(); } catch {} f(v); }, go = () => { if (n++ >= tries) return end(fail, new Error('no SNMP answer')); c.send(packet, +port || 161, h, e => e && end(fail, e)); timer = setTimeout(go, ms); };
+    c.on('error', e => end(fail, e)); c.on('message', (m, from) => { if (from.address !== h) return; let x; try { const [, , p] = berList(berRead(m).v), f = berList(p.v); if (uintOf(f[0].v) !== id) return; x = { error: uintOf(f[1].v), list: berList(f[3].v).map(y => { const [o, v] = berList(y.v); return { oid: oidOf(o.v), t: v.t, v: v.t === 4 || v.t === 0x40 ? Buffer.from(v.v) : v.t === 6 ? oidOf(v.v) : uintOf(v.v) }; }) }; } catch (e) { return end(fail, e); } end(done, x); }); go();
+  });
+}
+async function walk(a, base, most = 6000) {      // one column of a table -> Map(index -> value)
+  const out = new Map(); let at = base; while (out.size < most) {
+    const r = await snmp(a, a.v ? 5 : 1, [[at]], { max: 25 }); if (r.error || !r.list.length) break; let last = at;
+    for (const x of r.list) { if (!x.oid.startsWith(base + '.') || x.t >= 0x80 || out.has(x.oid.slice(base.length + 1))) return out; out.set(x.oid.slice(base.length + 1), x.v); last = x.oid; } if (last === at) break; at = last;
+  } return out;
+}
+const IF = '1.3.6.1.2.1.2.2.1.', IFX = '1.3.6.1.2.1.31.1.1.1.', BR = '1.3.6.1.2.1.17.', VS = BR + '7.1.4.3.1.', bitsOf = b => { const out = []; if (Buffer.isBuffer(b)) for (let i = 0; i < b.length * 8; i++) if (b[i >> 3] & (128 >> i % 8)) out.push(i + 1); return out; };
+async function snmpLogin(a) {
+  for (const v of [1, 0]) { a.v = v; const r = await snmp(a, 0, [['1.3.6.1.2.1.1.1.0'], ['1.3.6.1.2.1.1.5.0'], ['1.3.6.1.2.1.1.3.0']], { tries: 2 }).catch(() => null); if (r && !r.error) return r.list; }
+  throw new Refused('No SNMP answer. Turn on SNMP (version 2c) in the settings of the switch, allow this computer’s address, and check the community name.');
+}
+async function snmpRead(a) {
+  const t = Date.now(), txt = v => Buffer.isBuffer(v) ? text40(v.toString('utf8')) : '';
+  if (!a.map || t - a.map.t > (QUICK ? 900 : 60000)) {
+    const [descr, type, name, alias, base] = [await walk(a, IF + '2'), await walk(a, IF + '3'), await walk(a, IFX + '1'), await walk(a, IFX + '18'), await walk(a, BR + '1.4.1.2')], sys = await snmp(a, 0, [['1.3.6.1.2.1.1.1.0'], ['1.3.6.1.2.1.1.5.0'], ['1.3.6.1.2.1.1.3.0']]), real = i => [6, 62, 69, 117].includes(type.get(String(i)));
+    let list = [...base].map(([n, i]) => ({ n: +n, i: String(i) })).filter(x => real(x.i)); const byBridge = list.length > 0; if (!byBridge) list = [...type.keys()].filter(real).filter(i => !/^(cpu|vlan|loopback|lo\b|br|mgmt)/i.test(txt(name.get(i)) || txt(descr.get(i)))).map((i, k) => ({ n: k + 1, i }));
+    if (!list.length) throw new Error('no ports in the SNMP answer'); const vn = await walk(a, VS + '1'), eg = await walk(a, VS + '2'), un = await walk(a, VS + '4'), pv = await walk(a, BR + '7.1.4.5.1.1');
+    a.map = { t, byBridge, list: list.sort((x, y) => x.n - y.n).slice(0, 128).map(x => ({ ...x, name: txt(name.get(x.i)) || txt(descr.get(x.i)) || 'Port ' + x.n, alias: txt(alias.get(x.i)) })), sys: txt(sys.list[0]?.v), host: txt(sys.list[1]?.v), eg, un, pvid: pv, vlans: eg.size ? [...eg.keys()].filter(k => /^\d+$/.test(k)).map(k => { const all = bitsOf(eg.get(k)), u = bitsOf(un.get(k)); return { id: +k, name: txt(vn.get(k)), tagged: all.filter(p => !u.includes(p)), untagged: all.filter(p => u.includes(p)) }; }) : null };
+  }
+  if (!a.table || t - a.table.t > (QUICK ? 600 : 15000)) { let f = await walk(a, BR + '7.1.2.2.1.2'), q = true; if (!f.size) { f = await walk(a, BR + '4.3.1.2'); q = false; } a.table = { t, list: [...f].map(([k, port]) => { const p = k.split('.').map(Number); return { mac: p.slice(-6).map(x => x.toString(16).padStart(2, '0')).join(':').toUpperCase(), vlan: q && p.length > 6 ? p[0] : null, port }; }).filter(x => isMac(x.mac) && x.port > 0) }; }
+  const { list, vlans, pvid, byBridge } = a.map, up = await walk(a, IF + '8'), admin = await walk(a, IF + '7'); let rx = await walk(a, IFX + '6'), tx = await walk(a, IFX + '10'); if (!rx.size) { rx = await walk(a, IF + '10'); tx = await walk(a, IF + '16'); } const fast = await walk(a, IFX + '15'), slow = fast.size ? null : await walk(a, IF + '5'), bad = await walk(a, IF + '14'), sys = await snmp(a, 0, [['1.3.6.1.2.1.1.3.0']]);
+  if (!up.size) throw new Error('no port status in the SNMP answer'); const own = vlans && list.map(p => p.n), only = l => l.filter(p => own.includes(p));
+  const ports = list.map(p => { const on = up.get(p.i) === 1, v = portRate(a, p.i, rx.get(p.i) ?? NaN, tx.get(p.i) ?? NaN); return { n: p.n, name: p.alias && p.alias !== p.name ? p.name + ' · ' + p.alias : p.name, on, enabled: admin.get(p.i) !== 2, speed: on ? (fast.get(p.i) ?? Math.round((slow?.get(p.i) || 0) / 1e6)) || null : null, down: on ? v.tx : 0, up: on ? v.rx : 0, act: null, bad: bad.get(p.i) || 0, pvid: byBridge ? pvid.get(String(p.n)) ?? null : null, limIn: null, limOut: null }; });
+  return { model: a.map.host && a.map.sys ? a.map.host + ' · ' + a.map.sys : a.map.sys || a.map.host, firmware: '', mac: '', uptime: Math.round((sys.list[0]?.v || 0) / 100) || null, ports, vlans: vlans && vlans.map(v => ({ ...v, tagged: only(v.tagged), untagged: only(v.untagged) })), macs: byBridge ? a.table.list : [], can: { port: !!a.write, limit: false, vlan: !!a.write && !!vlans && byBridge, save: false, reboot: false }, why: a.write ? '' : 'To change ports and VLANs, add the write community of the switch.' };
+}
+async function snmpSet(a, binds) { if (!a.write) throw new Refused('Add the write community of the switch first.'); const r = await snmp(a, 3, binds, { community: a.write, ms: 5000, tries: 1 }); if (r.error) throw new Refused('The switch did not accept this. Check that its write community may change this.'); }
+// Only the bits of the ports you chose change. Trunk groups and the switch's own ports keep theirs.
+const bitsFor = (old, all, want) => { const b = Buffer.alloc(Math.max(old?.length || 0, Math.ceil(Math.max(...all, 1) / 8))); if (Buffer.isBuffer(old)) old.copy(b); for (const n of all) { const m = 128 >> (n - 1) % 8, i = n - 1 >> 3; if (want.includes(n)) b[i] |= m; else b[i] &= ~m; } return ber(4, b); };
+const viaSnmp = {
+  port: (a, n, on) => snmpSet(a, [[IF + '7.' + a.map.list.find(p => p.n === n).i, berNum(on ? 1 : 2)]]),
+  async vlan(a, v, all) { const k = String(v.id), old = a.map.eg.get(k), e = bitsFor(old, all, [...v.tagged, ...v.untagged]), u = bitsFor(a.map.un.get(k), all, v.untagged), name = [VS + '1.' + k, ber(4, Buffer.from(v.name))]; await snmpSet(a, old ? [[VS + '2.' + k, e], [VS + '4.' + k, u]] : [[VS + '5.' + k, berNum(4)], name, [VS + '2.' + k, e], [VS + '4.' + k, u]]); if (old && v.renamed) await snmpSet(a, [name]); },
+  vlanDel: (a, id) => snmpSet(a, [[VS + '5.' + id, berNum(6)]]), pvid: (a, n, id) => snmpSet(a, [[BR + '7.1.4.5.1.1.' + n, berNum(id, 0x42)]]), save: null
+};
+const SWITCHES = { web: { read: webRead, ...web }, snmp: { read: snmpRead, ...viaSnmp } };
+
+// Ports that lead to this computer or to a router. Turning them off would cut you off.
+function keepPorts(d) {
+  if (!d?.macs?.length) return null; const own = new Set(ownMacs()), ips = new Set(settings.routers.map(host)); for (const r of settings.routers) if (active[r.id]?.s?.mac) own.add(active[r.id].s.mac); for (const [mac, x] of Object.entries(usage.known)) if (ips.has(x.ip)) own.add(mac); for (const [ip, h] of owners) if (ips.has(ip) && h.at(-1)) own.add(h.at(-1).mac);
+  const out = [...new Set(d.macs.filter(m => own.has(m.mac) && m.port).map(m => m.port))]; return out.length ? out : null;
+}
+async function openSwitch(x, login) {
+  const a = { address: x.address, seen: new Map() }; if (x.kind === 'web') { Object.assign(a, { user: login.user, password: login.password }); await webLogin(a, a.user, a.password); } else { const [read, write] = login.password.split('\n'); Object.assign(a, { read, write: write || '' }); await snmpLogin(a); } return a;
+}
+async function startSwitch(id) {
+  const x = switchOf(id); if (!x || sw[id]?.busy) return; const a = sw[id] ??= {}; clearTimeout(a.timer); a.busy = true;
+  try { const l = logins['@' + id]; if (!l) { a.error = 'Enter its login again.'; a.stop = true; return; } let password = l.password; if (l.secret) password = Buffer.from(await dpapi('Unprotect', l.secret), 'base64').toString(); const s = await openSwitch(x, { user: l.user, password }); if (switchOf(id) !== x) return; Object.assign(a, { s, stop: false }); a.timer = setTimeout(readSwitch, 0, id); }
+  catch (e) { a.error = e instanceof Refused ? e.message : 'Can’t reach this switch. Trying again…'; a.failed ||= Date.now(); a.timer = setTimeout(startSwitch, e instanceof Refused && x.kind === 'web' ? 600000 : QUICK ? 600 : 30000, id); } finally { a.busy = false; }
+}
+async function readSwitch(id) {
+  const x = switchOf(id), a = sw[id]; if (!x || !a?.s) return; const s = a.s; clearTimeout(a.timer);
+  try { const d = await inTurn(s, () => SWITCHES[x.kind].read(s)); if (sw[id] !== a || a.s !== s) return; const label = m => nameOf(m) === 'Unknown device' ? '' : nameOf(m); a.data = d; a.error = ''; a.good = Date.now(); a.failed = 0; const keep = keepPorts(d); watchCables(id, x.name, d.ports.filter(p => p.enabled).map(p => ({ name: p.name, kind: 'lan', on: p.on, who: keep?.includes(p.n) ? [] : d.macs.filter(m => m.port === p.n).map(m => label(m.mac)).filter(Boolean).concat(p.on ? [] : a.had?.[p.n] || []) }))); a.had = Object.fromEntries(d.ports.map(p => [p.n, d.macs.filter(m => m.port === p.n).map(m => label(m.mac)).filter(Boolean).slice(0, 4)])); }
+  catch (e) { if (sw[id] !== a || a.s !== s) return; if (!a.error) console.error(clean(x.name) + ':', e.message); a.error = e instanceof Refused ? e.message : 'Can’t reach this switch. Trying again…'; a.failed ||= Date.now(); cableAway(id); }
+  if (sw[id] === a) a.timer = setTimeout(readSwitch, a.error ? Math.max(SWPOLL, QUICK ? 300 : 8000) : SWPOLL, id);
+}
+function watchSwitches(now = Date.now()) { for (const x of settings.switches) { const a = sw[x.id]; once('switch-' + x.id, !!a?.failed && now - a.failed > (QUICK ? 700 : 120000), () => alertUser('cable', 'Switch ' + clean(x.name) + ' is not answering', 'Check its power and its cable. Everything connected to it may be offline.'), () => alertUser('cable', 'Switch ' + clean(x.name) + ' is answering again', clock())); } }
+async function changeSwitch(b) {
+  const x = switchOf(b.id);
+  if (b.action === 'add' || b.action === 'login') {
+    const kind = b.action === 'add' ? b.kind : x?.kind, address = b.action === 'add' ? plainAddress(b.address) : x?.address, user = String(b.user || '').trim().slice(0, 64) || 'admin', read = String(b.password ?? ''), write = String(b.write || '').trim();
+    if (!Object.hasOwn(SWITCHES, String(kind))) throw new Refused('Choose the type of switch.'); if (!homeAddress(address)) throw new Refused('Enter a home network address, such as 192.168.1.2.'); if (!canSave) throw new Refused('Logins can’t be saved safely on this computer.');
+    if (b.action === 'add' && settings.switches.some(y => y.address === address)) throw new Refused('A switch with this address is already here.'); if (b.action === 'add' && settings.switches.length >= 12) throw new Refused('12 switches is the most this app can show.');
+    if (read.length > 100 || write.length > 100 || /[\r\n]/.test(read + write) || (kind === 'snmp' && !read.trim())) throw new Refused(kind === 'snmp' ? 'Enter the community name, often public.' : 'This password can’t be used.');
+    const password = kind === 'snmp' ? read.trim() + '\n' + write : read, y = x || { id: 'sw_' + crypto.randomBytes(4).toString('hex'), kind, name: text40(b.name) || 'Switch', address, full: false }; let s;
+    try { s = await openSwitch(y, { user, password }); } catch (e) { if (e instanceof Refused) throw e; throw new Refused('Nothing answered at this address. Check it and try again.'); }
+    await saveLogin('@' + y.id, kind === 'snmp' ? '' : user, password); if (!x) settings.switches.push(y); saveSettings(); clearTimeout(sw[y.id]?.timer); sw[y.id] = { s }; await readSwitch(y.id); return { id: y.id };
+  }
+  if (!x) throw new Refused('Unknown switch.');
+  if (b.action === 'edit') { if (text40(b.name)) x.name = text40(b.name); if ('full' in b) x.full = !!b.full; saveSettings(); return {}; }
+  if (b.action === 'remove') { clearTimeout(sw[x.id]?.timer); delete sw[x.id]; sockets.delete(x.id); settings.switches = settings.switches.filter(y => y !== x); settings.quiet = settings.quiet.filter(q => !q.startsWith(x.id + '|')); delete told['switch-' + x.id]; delete logins['@' + x.id]; store('logins.json', logins); saveSettings(); return {}; }
+  throw new Refused('Bad request.');
+}
+async function controlSwitch(b) {
+  const x = switchOf(b.id), a = sw[x?.id], k = x && SWITCHES[x.kind], d = a?.data; if (!x) throw new Refused('Unknown switch.'); if (!x.full) throw new Refused('Changes are off for this switch. Turn on "Allow changes" first.'); if (!d || a.error) throw new Refused('The switch can’t be reached right now.');
+  const s = a.s, keep = keepPorts(d) || [], all = d.ports.map(p => p.n), n = Number(b.port), port = d.ports.find(p => p.n === n), need = (c, t) => { if (!c) throw new Refused(t); }, vid = Number(b.vlan), okId = Number.isInteger(vid) && vid > 0 && vid < 4095, name = port?.name; let jobs = [], title, check = () => true;
+  const mode = (v, p) => v?.untagged.includes(p) ? 'u' : v?.tagged.includes(p) ? 't' : '-', vlanNow = id => d.vlans?.find(v => v.id === id), stay = 'This port leads to your router or to this computer. ';
+  if (['port', 'limit', 'pvid', 'access'].includes(b.what)) need(port, 'Unknown port.');
+  switch (b.what) {
+    case 'port': need(d.can.port, 'This switch can’t do this here.'); need(b.on || !keep.includes(n), stay + 'Turning it off would cut you off.'); jobs = [() => k.port(s, n, !!b.on)]; title = name + ' turned ' + (b.on ? 'on' : 'off'); check = z => z.ports.find(p => p.n === n)?.enabled === !!b.on; break;
+    case 'limit': { const v = Number(b.kbps || 0), dir = b.dir === 'in' ? 'in' : 'out'; need(d.can.limit, 'This switch has no traffic limit here.'); need(Number.isInteger(v) && (v === 0 || (v >= 64 && v <= 10000000)), 'Enter a limit from 1 to 10000 Mbps, or nothing for no limit.'); jobs = [() => k.limit(s, n, dir, v)]; title = `${name}: ${dir === 'in' ? 'upload' : 'download'} limit ${v ? Math.round(v / 100) / 10 + ' Mbps' : 'removed'}`; check = z => { const y = z.ports.find(p => p.n === n)?.[dir === 'in' ? 'limIn' : 'limOut'] ?? -1; return v ? y > 0 && Math.abs(y - v) <= Math.max(64, v * .1) : y === 0; }; break; }
+    case 'vlan': { need(d.can.vlan, 'VLANs can only be viewed on this switch.'); need(okId, 'A VLAN number is from 1 to 4094.'); const old = vlanNow(vid), ports = b.ports && typeof b.ports === 'object' ? b.ports : {}, nm = String(b.name ?? old?.name ?? '').replace(/[^\w -]/g, '').trim().slice(0, 16) || 'VLAN' + vid, v = { id: vid, name: nm, renamed: !!old && nm !== old.name, tagged: [], untagged: [] };
+      for (const p of all) { const was = mode(old, p), want = ['u', 't', '-'].includes(ports[p]) ? ports[p] : was; if (keep.includes(p) && want !== was && (want === 'u' || was === 'u')) throw new Refused(d.ports.find(y => y.n === p).name + ' leads to your router or to this computer. It can be added to a VLAN as tagged, but not moved.'); if (want === 'u') v.untagged.push(p); if (want === 't') v.tagged.push(p); }
+      jobs = [() => k.vlan(s, v, all)]; title = (old ? 'VLAN ' + vid + ' changed' : 'VLAN ' + vid + ' made'); check = z => { const y = z.vlans?.find(q => q.id === vid); return !!y && all.every(p => mode(y, p) === mode(v, p)); }; break; }
+    case 'vlanDel': need(d.can.vlan, 'VLANs can only be viewed on this switch.'); need(okId && vlanNow(vid), 'Unknown VLAN.'); need(vid !== 1, 'VLAN 1 is the main network of the switch and can’t be removed.'); { const used = d.ports.filter(p => p.pvid === vid); need(!used.length, 'Still used by ' + used.map(p => p.name).join(', ') + '. Move them to another VLAN first.'); } jobs = [() => k.vlanDel(s, vid)]; title = 'VLAN ' + vid + ' removed'; check = z => !z.vlans?.some(v => v.id === vid); break;
+    case 'access': { need(d.can.vlan, 'VLANs can only be viewed on this switch.'); const to = vlanNow(vid), from = d.vlans.filter(v => v.id !== vid && v.untagged.includes(n)); need(to, 'Make this VLAN first.'); need(!keep.includes(n), stay + 'Moving it to another VLAN would cut you off.'); const put = (v, m) => ({ ...v, tagged: v.tagged.filter(p => p !== n), untagged: [...v.untagged.filter(p => p !== n), ...(m === 'u' ? [n] : [])].sort((p, q) => p - q) });
+      jobs = [() => k.vlan(s, put(to, 'u'), all), () => k.pvid(s, n, vid), ...from.map(v => () => k.vlan(s, put(v, '-'), all))]; title = name + ' moved to VLAN ' + vid; check = z => z.ports.find(p => p.n === n)?.pvid === vid && z.vlans.filter(v => v.untagged.includes(n)).map(v => v.id).join() === String(vid); break; }
+    case 'reboot': need(d.can.reboot, 'This switch has no restart here.'); await inTurn(s, () => k.reboot(s)); logIt(clean(x.name) + ': restarted'); return {};
+    default: throw new Refused('Bad request.');
+  }
+  // First the change, then a look whether the switch still answers, and only then it is saved for good.
+  let done = false, seen = false; cableAway(x.id); await inTurn(s, async () => { for (const j of jobs) await j(); for (const ms of [800, 2500, 5000]) { await later2(ms); s.slow = s.map = s.table = null; const z = await k.read(s).catch(() => null); if (z) { seen = true; a.data = z; if (check(z)) { done = true; break; } } } if (seen && k.save) await k.save(s); });
+  if (!seen) throw new Refused('The switch does not answer after this change.' + (k.save ? ' It was not saved: unplug the power of the switch for 10 seconds and its old settings come back.' : ' If it stays silent, restart the switch.')); logIt(clean(x.name) + ': ' + clean(title));
+  return { message: !done ? 'Sent, but the switch does not show the change yet. Check it in a minute.' : k.save ? '' : 'Done. If this is gone after a restart of the switch, save its settings once on its own page.' };
+}
+const switchesNow = () => settings.switches.map(x => { const a = sw[x.id], d = a?.data, keep = keepPorts(d); return { id: x.id, kind: x.kind, name: x.name, address: x.address, full: !!x.full, error: a?.error || (d ? '' : 'Reading the switch…'), ...(d && { model: d.model, firmware: d.firmware, uptime: d.uptime, can: d.can, why: d.why, vlans: d.vlans, keep, ports: d.ports.map(p => { const on = d.macs.filter(m => m.port === p.n); return { ...p, count: on.length, quiet: settings.quiet.includes(cableKey(x.id, p.name)), devices: on.slice(0, keep?.includes(p.n) ? 3 : 8).map(m => ({ mac: m.mac, name: nameOf(m.mac) === 'Unknown device' ? makerOf(m.mac) || '' : nameOf(m.mac) })) }; }) }) }; });
+
+// ---------- both homes on one page ----------
+// The other home sends a short summary, never a login or a control. Question and answer are encrypted with a key that only your two homes have.
+const far = {}, seenAsk = new Map(), badAsk = new Map(), SHAREPORT = 48100, sealKey = k => crypto.createHash('sha256').update('my-network homes ' + k).digest();
+const seal = (key, way, o) => { const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', sealKey(key), iv); c.setAAD(Buffer.from(way)); return Buffer.concat([iv, c.update(JSON.stringify(o)), c.final(), c.getAuthTag()]).toString('base64'); };
+const unseal = (key, way, t) => { const b = Buffer.from(String(t), 'base64'), c = crypto.createDecipheriv('aes-256-gcm', sealKey(key), b.subarray(0, 12)); c.setAAD(Buffer.from(way)); c.setAuthTag(b.subarray(-16)); return JSON.parse(Buffer.concat([c.update(b.subarray(12, -16)), c.final()]).toString()); };
+const isTail = a => { const m = /^100\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?::(\d{1,5}))?$/.exec(a); return !!m && +m[1] >= 64 && +m[1] <= 127 && +m[2] < 256 && +m[3] < 256 && +(m[4] || 80) <= 65535; };
+async function keyOf(n) { const l = logins[n]; if (!l) return ''; return secrets[n] ??= l.secret ? Buffer.from(await dpapi('Unprotect', l.secret), 'base64').toString() : l.password; }
+function summary() {
+  const v = view(null), all = Object.values(v.status).flatMap(s => s.devices || []), top = root(v), t = top && v.status[top.id];
+  return { v: 1, name: settings.share.name, t: Date.now(), online: quality.online, since: settings.outages[0] && !settings.outages[0].to ? settings.outages[0].from : null, ms: quality.points.at(-1)?.ms ?? null, down: t?.down ?? null, up: t?.up ?? null, on: new Set(all.map(d => d.mac)).size, off: v.offline.length, today: t?.today ? { down: t.today.down, up: t.today.up } : null, month: v.month && { down: v.month.down, up: v.month.up },
+    routers: v.routers.map(r => { const s = v.status[r.id]; return { name: r.name, kind: r.kind, ok: s.state === 'ok', message: s.state === 'ok' ? '' : s.message || 'Not logged in', internet: String(s.internet || ''), down: s.down ?? null, up: s.up ?? null, count: s.devices?.length ?? 0, fibre: s.fibre || '', jacks: (s.jacks || []).slice(0, 12).map(j => ({ name: j.name, kind: j.kind, on: j.on, speed: j.speed, down: j.down, up: j.up })) }; }),
+    switches: switchesNow().map(x => ({ name: x.name, ok: !x.error, jacks: (x.ports || []).slice(0, 52).map(p => ({ name: p.name, kind: 'lan', on: p.on, speed: p.speed, down: p.down, up: p.up, act: p.act })) })), events: settings.events.filter(e => e.type !== 'control').slice(0, 6).map(e => ({ t: e.t, type: e.type, title: e.title })) };
+}
+let shareDoor = null, shareError = '';
+function openShare() {
+  shareDoor?.close(); shareDoor?.closeAllConnections?.(); shareDoor = null; shareError = ''; if (!settings.share.on) return;
+  const door = http.createServer(async (q, r) => {
+    const from = (q.socket.remoteAddress || '').replace('::ffff:', ''), now = Date.now(), b = badAsk.get(from), no = () => { r.writeHead(404); r.end(); }; q.socket.setTimeout(8000, () => q.destroy());
+    try {
+      if (q.method !== 'POST' || !(homeAddress(from) || isTail(from) || from.startsWith('127.') || from === '::1') || (b && b.n >= 10 && now - b.t < 60000)) return no();
+      let s = ''; for await (const c of q) if ((s += c).length > 2000) return no(); const key = await keyOf('@share'); let ask; try { ask = unseal(key, 'ask', s); } catch { badAsk.set(from, { t: now, n: (b && now - b.t < 60000 ? b.n : 0) + 1 }); if (badAsk.size > 500) badAsk.clear(); return no(); }
+      for (const [n, t] of seenAsk) if (now - t > 1200000) seenAsk.delete(n); const early = Math.abs(now - ask.t) > 600000, old = seenAsk.has(ask.n); seenAsk.set(ask.n, now); r.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); r.end(seal(key, 'answer ' + ask.n, early ? { bad: 'clock' } : old ? { bad: 'again' } : summary()));
+    } catch (e) { console.error('Other home:', e.message); if (!r.headersSent) no(); }
+  });
+  door.on('error', e => { shareError = e.code === 'EADDRINUSE' ? 'This port is already used by another program. Choose another one.' : 'The port could not be opened.'; console.error('Sharing:', e.message); }); door.maxConnections = 20; door.listen(settings.share.port, process.env.SHARE_HOST || '0.0.0.0'); shareDoor = door;
+}
+async function askHome(address, key) {
+  const n = crypto.randomBytes(16).toString('hex'), r = await fetch('http://' + (/:\d+$/.test(address) ? address : address + ':' + SHAREPORT) + '/', { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(9000), body: seal(key, 'ask', { t: Date.now(), n }) }); if (r.status === 404) throw new Refused('The other home did not accept the key. Copy it again from there.'); if (!r.ok) throw new Error('answered ' + r.status);
+  const s = await r.text(); if (s.length > 300000) throw new Error('too long'); let d; try { d = unseal(key, 'answer ' + n, s); } catch { throw new Refused('This address is not a My Network that shares its home.'); } if (d.bad === 'clock') throw new Refused('The clocks of the two homes are more than 10 minutes apart. Set them right first.'); if (d.bad || d.v !== 1) throw new Error('no summary'); return d;
+}
+// What comes from the other home is made plain again before the page gets it.
+function plainHome(d) {
+  const n = v => Number.isFinite(v) && v >= 0 ? v : null, s = (v, l = 60) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, '').slice(0, l), arr = (v, m) => Array.isArray(v) ? v.slice(0, m).filter(x => x && typeof x === 'object') : [], sum = v => v && typeof v === 'object' ? { down: n(v.down) || 0, up: n(v.up) || 0 } : null, jack = j => ({ name: s(j.name, 30), kind: ['wan', 'fibre'].includes(j.kind) ? j.kind : 'lan', on: !!j.on, speed: n(j.speed), down: n(j.down), up: n(j.up), act: j.act && typeof j.act === 'object' ? { down: Math.min(3, n(j.act.down) || 0), up: Math.min(3, n(j.act.up) || 0) } : null });
+  return { name: s(d.name, 40), t: n(d.t), online: typeof d.online === 'boolean' ? d.online : null, since: n(d.since), ms: n(d.ms), down: n(d.down), up: n(d.up), on: n(d.on) || 0, off: n(d.off) || 0, today: sum(d.today), month: sum(d.month), routers: arr(d.routers, 12).map(r => ({ name: s(r.name, 40), kind: Object.hasOwn(KINDS, String(r.kind)) ? r.kind : 'other', ok: !!r.ok, message: s(r.message, 160), internet: s(r.internet, 30), down: n(r.down), up: n(r.up), count: n(r.count) || 0, fibre: s(r.fibre, 20), jacks: arr(r.jacks, 12).map(jack) })), switches: arr(d.switches, 12).map(x => ({ name: s(x.name, 40), ok: !!x.ok, jacks: arr(x.jacks, 52).map(jack) })), events: arr(d.events, 6).map(e => ({ t: n(e.t), type: /^[a-z]{1,12}$/.test(e.type) ? e.type : 'router', title: s(e.title, 120) })) };
+}
+async function readHomes(now = Date.now()) {
+  await Promise.all(settings.homes.map(async h => {
+    const a = far[h.id] ??= { t: 0 }; if (a.busy || now - a.t < (QUICK ? 400 : now - lastView < 20000 ? 5000 : 60000)) return; a.busy = true; a.t = now;
+    try { const d = plainHome(await askHome(h.address, await keyOf('@' + h.id))); if (!settings.homes.includes(h)) return; a.data = d; a.good = Date.now(); a.error = ''; a.failed = 0; } catch (e) { if (!a.error) console.error('Other home:', e.message); a.error = e instanceof Refused ? e.message : 'No answer. Is Tailscale connected in both homes?'; a.failed ||= Date.now(); } finally { a.busy = false; }
+    // Quiet while this home itself has no internet: then the other home is not the problem.
+    if (quality.online !== false) once('home-' + h.id, !!a.failed && Date.now() - a.failed > (QUICK ? 900 : 300000), () => alertUser('home', clean(h.name) + ' is not answering', 'Its internet, its power, or the Tailscale connection may be down.'), () => alertUser('home', clean(h.name) + ' is answering again', clock()));
+    once('homenet-' + h.id, a.data?.online === false && !a.error, () => alertUser('home', clean(h.name) + ': internet is down', 'The other home still answers, but has no internet.'), () => alertUser('home', clean(h.name) + ': internet is back', clock()));
+  }));
+}
+const homesNow = () => ({ list: settings.homes.map(h => { const a = far[h.id]; return { id: h.id, name: h.name, address: h.address, error: a?.error || (a?.data ? '' : 'Asking the other home…'), good: a?.good || null, data: a?.data || null }; }), share: { on: settings.share.on, name: settings.share.name, port: settings.share.port, key: !!logins['@share'], error: shareError, addresses: Object.values(os.networkInterfaces()).flat().filter(i => i?.family === 'IPv4' && (isTail(i.address) || homeAddress(i.address)) && !i.internal).map(i => ({ ip: i.address, tail: isTail(i.address) })) } });
+async function changeHomes(b) {
+  if (b.action === 'share') {
+    const port = Number(b.port || settings.share.port); if (!Number.isInteger(port) || port < 1024 || port > 65535 || [PORT, 48099, 8123].includes(port)) throw new Refused('Choose a port from 1024 to 65535, such as 48100.'); if (!canSave) throw new Refused('The key can’t be saved safely on this computer.');
+    if (b.on && !logins['@share']) { delete secrets['@share']; await saveLogin('@share', '', crypto.randomBytes(32).toString('base64url')); } settings.share = { on: !!b.on, name: text40(b.name) || settings.share.name || 'My home', port }; saveSettings(); openShare(); return b.on ? { key: await keyOf('@share') } : {};
+  }
+  if (b.action === 'key') { if (!logins['@share']) throw new Refused('Turn on sharing first.'); return { key: await keyOf('@share') }; }
+  if (b.action === 'newkey') { delete secrets['@share']; await saveLogin('@share', '', crypto.randomBytes(32).toString('base64url')); return { key: await keyOf('@share') }; }
+  if (b.action === 'add') {
+    const address = plainAddress(b.address), key = String(b.key || '').trim(); if (!homeAddress(address) && !isTail(address)) throw new Refused('Enter the Tailscale address of the other home, such as 100.101.102.103.'); if (!/^[\w-]{43}$/.test(key)) throw new Refused('The key has 43 letters and numbers. Copy it completely.'); if (settings.homes.length >= 6) throw new Refused('6 homes is the most this app can show.'); if (settings.homes.some(h => h.address === address)) throw new Refused('This home is already here.');
+    let d; try { d = plainHome(await askHome(address, key)); } catch (e) { if (e instanceof Refused) throw e; throw new Refused('Nothing answered at this address. Check that sharing is on in the other home and that Tailscale is connected in both homes.'); }
+    const h = { id: 'home_' + crypto.randomBytes(4).toString('hex'), name: text40(b.name) || d.name || 'Other home', address }; await saveLogin('@' + h.id, '', key); settings.homes.push(h); far[h.id] = { t: Date.now(), data: d, good: Date.now(), error: '' }; saveSettings(); return { id: h.id };
+  }
+  const h = settings.homes.find(x => x.id === b.id); if (!h) throw new Refused('Unknown home.'); if (b.action === 'edit') { h.name = text40(b.name) || h.name; saveSettings(); return {}; }
+  if (b.action === 'remove') { settings.homes = settings.homes.filter(x => x !== h); delete far[h.id]; delete logins['@' + h.id]; delete secrets['@' + h.id]; delete told['home-' + h.id]; delete told['homenet-' + h.id]; store('logins.json', logins); saveSettings(); return {}; } throw new Refused('Bad request.');
+}
+
+// ---------- full access: Cudy and Netlink ----------
+// Off until you turn it on. These routers do not put an old setting back by themselves, so every change is read back,
+// and My Network keeps the old value for "Put back".
+const FULL = ['openwrt', 'cudy', 'netlink'], ownChange = {};
+const fullTurn = async (k, job) => { const s = setupOf(k); try { return await inTurn(s, () => job(s)); } catch (e) { if (e instanceof LoggedOut) throw new Refused(router(k).kind === 'netlink' ? 'The router ended the login. Type its code again on the Dashboard, then try once more.' : 'The router ended the login. Try again in a minute.'); throw e; } };
+async function readBack(check, steps = [1500, 3000, 5000, 8000, 12000]) { for (const ms of steps) { await later2(ms); if (await check().catch(() => false)) return true; } return false; }
+// ---- Cudy: fills in the router's own forms, as its page does
+async function cudyPage(s, p, soft) { const r = await cudyFetch(s, LUCI + 'admin/' + p); if (isLogin(r) || (r.status >= 300 && r.status < 400 && /login|luci\/?$/i.test(r.to || ''))) throw new LoggedOut(); if (r.status !== 200) { if (soft) return ''; throw new Refused('This Cudy has no such page.'); } return r.html; }
+function cbiForm(html) {
+  const h = /<form\b[^>]*\bname="cbi"[^>]*>/i.exec(html || ''); if (!h) return null; const end = html.indexOf('</form>', h.index), body = html.slice(h.index, end < 0 ? undefined : end), fields = new Map(), options = {}, buttons = [], needs = {};
+  for (const m of body.matchAll(/<(input|select|textarea|button)\b([^>]*)>(?:([\s\S]*?)<\/\1>)?/gi)) {
+    const tagName = m[1].toLowerCase(), a = ' ' + m[2], name = attrOf(a, 'name'), type = (attrOf(a, 'type') || '').toLowerCase(); if (!name) continue;
+    if (tagName === 'button' || type === 'submit') { buttons.push(name); continue; } if (['button', 'file', 'image'].includes(type) || (['checkbox', 'radio'].includes(type) && !/\schecked\b/i.test(a))) continue;
+    if (tagName === 'select') { const all = [...(m[3] || '').matchAll(/<option\b([^>]*)>/gi)].map(o => ({ v: attrOf(' ' + o[1], 'value') ?? '', on: /\bselected\b/i.test(o[1]) })); if (/\.select$/.test(attrOf(a, 'id') || '') && fields.has(name)) continue; options[name] = all.map(o => o.v); fields.set(name, (all.find(o => o.on) || all[0])?.v ?? ''); } else fields.set(name, tagName === 'textarea' ? text(m[3] || '') : attrOf(a, 'value') ?? '');
+  }
+  for (const m of html.matchAll(/cbi_d_add\("([^"]+)",\s*(\{[^}]*\})/g)) try { (needs[m[1]] ??= []).push(JSON.parse(m[2])); } catch {}
+  return { action: attrOf(h[0], 'action') || '', fields, options, buttons, needs };
+}
+// Fields that the router's page hides for the chosen settings are left out, exactly as in a browser.
+function shownFields(f, over = {}) {
+  const m = new Map(f.fields); for (const [n, v] of Object.entries(over)) { if (!m.has(n)) throw new Refused('This Cudy page is different from the one this app knows, so nothing was changed.'); m.set(n, String(v)); }
+  for (let again = true; again;) { again = false; for (const n of [...m.keys()]) { if (!n.startsWith('cbid.')) continue; const rule = f.needs['cbi-' + n.slice(5).replace(/\./g, '-')]; if (rule && !rule.some(r => Object.entries(r).every(([x, v]) => String(v).startsWith('!') || m.get(x) === v))) { m.delete(n); m.delete('cbi.cbe.' + n.slice(5)); again = true; } } } return m;
+}
+async function cudyPost(s, from, f, over, button, extra = {}) {
+  const inside = p => { try { const u = new URL(p, s.base + LUCI + 'admin/'); return u.origin === new URL(s.base).origin && u.pathname.startsWith(LUCI) ? u.pathname + u.search : ''; } catch { return ''; } }, m = shownFields(f, over); m.set('timeclock', String(Math.floor(Date.now() / 1000))); if (button) m.set(button, ''); for (const [n, v] of Object.entries(extra)) m.set(n, v);
+  const head = { Referer: s.base + LUCI + 'admin/' + from, Origin: s.base }; let r = await cudyFetch(s, inside(f.action) || LUCI + 'admin/' + from, { method: 'POST', headers: head, body: new URLSearchParams([...m]) });
+  for (let i = 0; i < 4 && [301, 302, 303, 307].includes(r.status); i++) { const to = inside(r.to || ''); if (!to) break; r = await cudyFetch(s, to, { headers: head }); } if (isLogin(r)) throw new LoggedOut(); if (r.status >= 400) throw new Refused('The router did not accept this.');
+  const why = /class="[^"]*alert-danger[^"]*cbi[^"]*"[^>]*>([\s\S]*?)<\/div>/i.exec(r.html); if (why) throw new Refused('The router answered: ' + text(why[1]).slice(0, 160));
+  const go = /\$\.post\(\s*['"]([^'"]*servicectl\/restart\/[^'"]*)['"]\s*,\s*\{\s*token:\s*['"]([^'"]+)/.exec(r.html);
+  if (go && inside(go[1])) { await cudyFetch(s, inside(go[1]), { method: 'POST', headers: head, body: new URLSearchParams({ token: go[2] }) }).catch(() => {}); for (let i = 0; i < 20; i++) { await later2(1500); const x = await cudyFetch(s, LUCI + 'admin/servicectl/status').catch(() => null); if (x && /finish/i.test(x.html)) break; } } return r.html;
+}
+// Rows of its tables: read by heading, because the cells can hold plain text or a field.
+function cudyRows(html, config) {
+  const heads = [...(/<thead[\s\S]*?<\/thead>/i.exec(html || '')?.[0] || '').matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/gi)].map(m => text(m[1])), out = [];
+  for (const [row] of (html || '').matchAll(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi)) { const id = new RegExp('cbi\\.rts\\.' + config + '\\.(\\w+)').exec(row)?.[1] || new RegExp('cbid\\.' + config + '\\.(\\w+)\\.').exec(row)?.[1]; if (!id) continue;
+    const c = [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map(m => { const i = [...m[1].matchAll(/<input\b[^>]*>/gi)].find(x => /^cbid\./.test(attrOf(x[0], 'name') || '')), o = /<option\b[^>]*\bselected\b[^>]*>([^<]*)/i.exec(m[1]); return i ? attrOf(i[0], 'value') || '' : o ? text(o[1]) : text(m[1]); }), get = re => c[heads.findIndex(h => re.test(h))] || ''; out.push({ id, get, del: row.includes('cbi.rts.' + config + '.' + id) }); } return out;
+}
+async function cudySetup(s) {
+  const get = p => cudyPage(s, p, true), combo = await get('network/wireless/config/combo'), one = /name="cbid\.wireless\.smart\.connect"[^>]*value="1"/.test(combo), wp = 'network/wireless/config/' + (one ? 'combine' : 'uncombine'), wf = cbiForm(await get(wp)), gf = cbiForm(await get('network/wireless/guest')), fw = await get('network/forwards'), ar = await get('network/arpbind'), dn = cbiForm(await get('network/dns')), up = cbiForm(await get('network/upnp')), sec = cbiForm(await get('network/firewall')), lan = cbiForm(await get('network/lan/config'));
+  const bandOf = n => ({ 0: '2.4 GHz', 1: '5 GHz', 2: '6 GHz' })[/^wlan(\d)/.exec(n)?.[1]] || 'Both bands', nets = (f, guest) => [...(f?.fields.keys() || [])].map(n => /^cbid\.wireless\.(wlan\d*)\.ssid$/.exec(n)?.[1]).filter(Boolean).map(id => { const v = x => f.fields.get(`cbid.wireless.${id}.${x}`); return { id, was: v('ssid'), name: v('ssid'), band: id === 'wlan' ? 'Both bands' : bandOf(id), open: v('encryption') === 'none', company: false, on: v('disabled') !== '1', guest, canOff: v('disabled') != null }; });
+  const radios = [...(wf?.fields.keys() || [])].map(n => /^cbid\.wireless\.(?:(wlan\d+)\.channel|wlan\.(wlan\d+)_channel)$/.exec(n)).filter(Boolean).map(m => { const id = m[1] || m[2], pre = m[1] ? `cbid.wireless.${id}.channel` : `cbid.wireless.wlan.${id}_channel`, shown = ['', '2', '3', '4'].map(x => pre + x).filter(n => wf.fields.has(n)), adv = `cbid.wireless.${m[1] || 'wlan'}.advanced`, live = [...shownFields(wf, wf.fields.has(adv) ? { [adv]: 1 } : {}).keys()].filter(n => shown.includes(n)), at = live[0] || shown[0]; return { id, band: bandOf(id), channel: wf.fields.get(at) === '0' ? 'auto' : wf.fields.get(at), on: true, locked: false, channels: (wf.options[at] || []).filter(v => v !== '0'), at, shown, adv }; });
+  const ip = lan?.fields.get('cbid.network.lan.ipaddr'), mask = lan?.fields.get('cbid.network.lan.netmask'), bits = net.isIPv4(mask || '') ? Math.round(32 - Math.log2(2 ** 32 - num4(mask))) : 24, dk = [...(dn?.fields.keys() || [])].find(n => /\._dns$/.test(n)), dv = x => dn?.fields.get(dk + x) || '', uk = [...(up?.fields.keys() || [])].find(n => /^cbid\.upnpd\..*\.enabled$/.test(n)), sk = x => [...(sec?.fields.keys() || [])].find(n => n.startsWith('cbid.firewall.') && n.endsWith('.' + x));
+  const forwards = cudyRows(fw, 'firewall').map(r => ({ id: r.id, name: r.get(/^name/i), proto: r.get(/protocol/i), port: r.get(/external.*port/i), to: r.get(/internal.*(ip|address)/i), toPort: r.get(/internal.*port/i), on: true, fixedOn: true, del: r.del })).map(x => ({ ...x, was: [x.name, x.port, x.to].join('|') })), fixed = cudyRows(ar, 'arpbind').map(r => ({ id: r.id, name: r.get(/comment|name|description/i), mac: upMac(r.get(/mac/i)) || r.get(/mac/i), ip: r.get(/\bip\b/i), del: r.del })).map(x => ({ ...x, was: [x.mac, x.ip].join('|') }));
+  const switches = [uk && { id: 'upnp', name: 'UPnP', text: 'Lets games and apps open ports by themselves. Safer when off.', on: up.fields.get(uk) === '1' }, sk('spi') && { id: 'spi', name: 'Firewall (SPI)', text: 'Keep it on. It blocks unknown traffic from the internet.', on: sec.fields.get(sk('spi')) === '1', warn: 'Turning this off makes your home easier to attack.' }, sk('dos') && { id: 'dos', name: 'Attack protection (DoS)', text: 'Blocks floods of traffic.', on: sec.fields.get(sk('dos')) === '1' }, sk('ping') && { id: 'ping', name: 'Answer to ping from the internet', text: 'Safer when off.', on: sec.fields.get(sk('ping')) === '1' }].filter(Boolean);
+  if (!wf && !fw && !sec) throw new Refused('This Cudy did not show its settings. Its firmware may have other pages.');
+  return { form: { wp, wf, gf, dn, dk, up, uk, sec, sk }, out: { lan: ip ? ip + '/' + bits : '', routes: true, wanZone: true, noGuestMake: true, radios, wifi: [...nets(wf, false), ...nets(gf, true)], forwards, fixed, dns: dk && dv('') === 'manual' ? [dv('1'), dv('2')].filter(Boolean) : [], dnsMode: dk ? dv('') : '', dnsOk: !!dk, dnsMost: 2, rules: [], switches } };
+}
+async function cudyChange(k, s, c) {
+  const { form: f, out: now } = await cudySetup(s), again = async () => (await cudySetup(s)).out, find = (l, what) => { const x = l.find(y => y.id === c.id && (c.was == null || y.was === c.was)) || (c.was != null && l.find(y => y.was === c.was)); if (!x) throw new Refused('This ' + what + ' changed on the router in the meantime. Open the settings again.'); return x; };
+  const wifiPost = (x, over) => cudyPost(s, x.guest ? 'network/wireless/guest' : f.wp, x.guest ? f.gf : f.wf, Object.fromEntries(Object.entries(over).map(([n, v]) => [`cbid.wireless.${x.id}.${n}`, v])), 'cbi.apply'), same = (l, x) => l.wifi.find(y => y.id === x.id), ownHere = x => active[k]?.data?.devices.some(d => ownMacs().includes(d.mac) && /wi-?fi|2\.4G|5G|6G/i.test(d.link)); let title, from = '', to = '', undo = null, check;
+  const lone = () => { const ip = String(c.ip ?? '').trim(), [a, m] = now.lan.split('/'), size = 2 ** (32 - m); if (!net.isIPv4(ip) || !now.lan || Math.floor(num4(ip) / size) !== Math.floor(num4(a) / size) || ip === a || num4(ip) % size === 0 || num4(ip) % size === size - 1) throw new Refused('Enter an address inside this router’s own network' + (now.lan ? ' (' + now.lan + ').' : '.')); return ip; };
+  // A new row: the router first makes an empty one, then its form is filled in and saved.
+  const addRow = async (page, config, button, values) => { const list = cbiForm(await cudyPage(s, page)); if (!list?.buttons.includes(button)) throw new Refused('This Cudy page is different from the one this app knows, so nothing was changed.'); const fresh = cbiForm(await cudyPost(s, page, list, {}, button)), id = [...(fresh?.fields.keys() || [])].map(n => new RegExp('^cbid\\.' + config + '\\.(\\w+)\\.').exec(n)?.[1]).filter(Boolean).at(-1); if (!id) throw new Refused('The router did not open an empty line, so nothing was changed.'); await cudyPost(s, page, fresh, Object.fromEntries(Object.entries(values).map(([n, v]) => [`cbid.${config}.${id}.${n}`, v])), 'cbi.apply'); };
+  const dropRow = async (page, config, x) => { if (!x.del) throw new Refused('The router shows no delete button for this line.'); await cudyPost(s, page, cbiForm(await cudyPage(s, page)), {}, `cbi.rts.${config}.${x.id}`); const left = cbiForm(await cudyPage(s, page)); if (left?.buttons.includes('cbi.apply')) await cudyPost(s, page, left, {}, 'cbi.apply'); };
+  switch (c.what) {
+    case 'ssid': { const x = find(now.wifi, 'Wi-Fi'), n = wifiName(c.value); if (!x.on) throw new Refused('Turn this Wi-Fi on first.'); title = 'Wi-Fi name, ' + x.band + (x.guest ? ' guests' : ''); from = x.name; to = n; if (from === to) break; await wifiPost(x, { ssid: n }); undo = { what: 'ssid', id: x.id, was: n, value: x.name }; check = async () => same(await again(), x)?.name === n; break; }
+    case 'key': { const x = find(now.wifi, 'Wi-Fi'), p = wifiKey(c.value); if (!x.on) throw new Refused('Turn this Wi-Fi on first.'); title = 'Wi-Fi password, ' + x.name; from = x.open ? 'none' : 'hidden'; to = 'changed'; const v = { key: p, ...(x.open && { encryption: 'psk2' }) }; await wifiPost(x, v); check = async () => { const z = (await cudySetup(s)).form, q = x.guest ? z.gf : z.wf; return q?.fields.get(`cbid.wireless.${x.id}.key`) === p; }; break; }
+    case 'wifi': { const x = find(now.wifi, 'Wi-Fi'), on = !!c.on; if (!x.canOff) throw new Refused('This Wi-Fi has no switch here.'); if (!on && !x.guest && ownHere(x)) throw new Refused('My Network itself may use this Wi-Fi. Turning it off could cut it off for good.'); title = (x.guest ? 'Guest Wi-Fi, ' : 'Wi-Fi, ') + x.band; from = x.on ? 'on' : 'off'; to = on ? 'on' : 'off'; if (from === to) break; await wifiPost(x, { disabled: on ? 0 : 1 }); undo = { what: 'wifi', id: x.id, on: !on }; check = async () => same(await again(), x)?.on === on; break; }
+    case 'channel': { const x = now.radios.find(r => r.id === c.id), v = String(c.value), raw = v === 'auto' ? '0' : v; if (!x || (v !== 'auto' && !x.channels.includes(v))) throw new Refused('This channel is not available here.'); title = 'Channel, ' + x.band; from = x.channel; to = v; if (from === to) break; await cudyPost(s, f.wp, f.wf, { ...(f.wf.fields.has(x.adv) && { [x.adv]: 1 }), ...Object.fromEntries(x.shown.filter(n => f.wf.options[n]?.includes(raw)).map(n => [n, raw])) }, 'cbi.apply'); undo = { what: 'channel', id: x.id, value: x.channel }; check = async () => (await again()).radios.find(r => r.id === x.id)?.channel === v; break; }
+    case 'forwardAdd': { const proto = { tcp: 'tcp', udp: 'udp', both: 'tcp udp' }[c.proto]; if (!proto) throw new Refused('Choose TCP, UDP or both.'); const port = portOf(c.port), ip = lone(), inner = c.toPort ? portOf(c.toPort) : port, name = text40(c.name).replace(/[^\w -]/g, '').slice(0, 24).trim() || 'Port ' + port; if (now.forwards.some(x => x.port === port)) throw new Refused('This port is already forwarded.'); title = 'Port forward ' + name; from = 'none'; to = `port ${port} to ${ip}:${inner}`; await addRow('network/forwards', 'firewall', 'cbi.cts.firewall.redirect.', { name, proto, src_dport: port, dest_ip: ip, dest_port: inner }); const hit = l => l.forwards.find(x => x.port === port && x.to === ip); undo = { what: 'forwardDel', was: [name, port, ip].join('|') }; check = async () => !!hit(await again()); break; }
+    case 'forwardDel': { const x = find(now.forwards, 'port forward'); title = 'Port forward ' + (x.name || x.port); from = `port ${x.port} to ${x.to}`; to = 'removed'; await dropRow('network/forwards', 'firewall', x); undo = { what: 'forwardAdd', name: x.name, port: x.port, proto: /udp/i.test(x.proto) ? /tcp/i.test(x.proto) ? 'both' : 'udp' : 'tcp', ip: x.to, toPort: x.toPort }; check = async () => !(await again()).forwards.some(y => y.was === x.was); break; }
+    case 'fixedAdd': { const mac = String(c.mac || '').trim().toUpperCase().replace(/-/g, ':'), ip = lone(), name = String(c.name || '').replace(/[^\w -]/g, '').slice(0, 24).trim(); if (!isMac(mac)) throw new Refused('Choose a device.'); if (now.fixed.some(x => x.ip === ip || x.mac === mac)) throw new Refused('This device or address is already in the list.'); title = 'Fixed address ' + (name || mac); from = 'none'; to = ip; await addRow('network/arpbind', 'arpbind', 'cbi.cts.arpbind.arpbind.', { ipaddr: ip, macaddr: mac, ...(name && { comment: name }) }); undo = { what: 'fixedDel', was: [mac, ip].join('|') }; check = async () => (await again()).fixed.some(x => x.mac === mac && x.ip === ip); break; }
+    case 'fixedDel': { const x = find(now.fixed, 'address'); title = 'Fixed address ' + (x.name || x.mac); from = x.ip; to = 'removed'; await dropRow('network/arpbind', 'arpbind', x); undo = { what: 'fixedAdd', mac: x.mac, ip: x.ip, name: x.name }; check = async () => !(await again()).fixed.some(y => y.was === x.was); break; }
+    case 'dns': { const list = [...new Set((Array.isArray(c.value) ? c.value : []).map(x => String(x).trim()).filter(Boolean))]; if (!f.dk) throw new Refused('This router has no DNS settings here.'); if (list.length > 2 || list.some(x => !net.isIPv4(x))) throw new Refused('Enter one or two addresses, such as 1.1.1.1.'); title = 'DNS servers'; from = now.dnsMode === 'dot' ? 'DNS over TLS' : now.dns.join(', ') || 'from the provider'; to = list.join(', ') || 'from the provider'; if (from === to) break; await cudyPost(s, 'network/dns', f.dn, { [f.dk]: list.length ? 'manual' : 'auto', ...(list.length && { [f.dk + '1']: list[0], [f.dk + '2']: list[1] || '' }) }, 'cbi.apply'); undo = now.dnsMode === 'dot' ? null : { what: 'dns', value: now.dns }; check = async () => { const z = await again(); return z.dns.join() === list.join() && z.dnsMode === (list.length ? 'manual' : 'auto'); }; break; }
+    case 'switch': { const x = now.switches.find(y => y.id === c.id), on = !!c.on; if (!x) throw new Refused('Unknown setting.'); title = x.name; from = x.on ? 'on' : 'off'; to = on ? 'on' : 'off'; if (from === to) break; if (x.id === 'upnp') await cudyPost(s, 'network/upnp', f.up, { [f.uk]: on ? 1 : 0 }, '', { 'cbi.toggle': '1' }); else await cudyPost(s, 'network/firewall', f.sec, { [f.sk(x.id)]: on ? 1 : 0 }, 'cbi.apply'); undo = { what: 'switch', id: x.id, on: !on }; check = async () => (await again()).switches.find(y => y.id === x.id)?.on === on; break; }
+    default: throw new Refused('This can’t be changed here on a Cudy.');
+  }
+  return { title, from, to, undo, check };
+}
+// ---- Netlink
+const REMOTE = { telnet: 'Telnet', ftp: 'FTP', web: 'Web page', https: 'Secure web page', ssh: 'SSH', tftp: 'TFTP' };
+function sacForm(html) {      // its boxes are filled in by a script, so both are read
+  const tags = [...html.matchAll(/<input\b[^>]*>/gi)].map(m => m[0]), out = {}, say = (n, how) => [...html.matchAll(new RegExp('\\b' + n + '\\.' + how + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|(\\w+))', 'g'))].at(-1), said = (n, how) => { const m = say(n, how); return m ? m[1] ?? m[2] ?? m[3] : null; };
+  for (const t of tags) { const n = attrOf(t, 'name'), type = (attrOf(t, 'type') || '').toLowerCase(); if (!/^[lw]_\w+$/.test(n || '') || n === 'l_icmp') continue; if (type === 'checkbox') { const v = said(n, 'checked'); out[n] = { box: true, on: v != null ? /^(true|1)$/.test(v) : /\schecked\b/i.test(t) }; } else out[n] = { v: said(n, 'value') ?? attrOf(t, 'value') ?? '' }; } return out;
+}
+async function netlinkSetup(s) {
+  s.mid = null; const nets = hguNets(await hguPage(s, 'status_wlan_info_11n.asp', /RSSI/)), a = s.audit = await hguAudit(s), nat = await hguPage(s, 'app_nat_vrtsvr_cfg.asp', /formVrtsrv/).catch(() => ''), acc = await hguPage(s, 'rmtacc.asp', /formSAC/).catch(() => ''), sac = acc && sacForm(acc), CH = { '2.4 GHz': ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13'], '5 GHz': ['36', '40', '44', '48', '149', '153', '157', '161'] };
+  const raw = nat ? hguFilter(nat).rules : [], forwards = raw.map((r, i) => { const x = Object.fromEntries(r.kv), port = x.wanStartPort === x.wanEndPort ? String(x.wanStartPort ?? '') : x.wanStartPort + '-' + x.wanEndPort; return { id: String(i), name: String(x.svrName || ''), proto: '', port, to: String(x.serverIp || ''), toPort: String(x.lanStartPort ?? x.serverPort ?? ''), on: +x.enable === 1, fixedOn: true, del: true, was: [r.name, x.svrName, port, x.serverIp].join('|') }; });
+  const switches = [a.low != null && { id: 'level', name: 'Firewall on High', text: 'Safer. Low lets more traffic through. High can stop some games or video calls.', on: !a.low }, a.dosOff != null && { id: 'dos', name: 'Attack protection (DoS)', text: 'Blocks floods of traffic.', on: !a.dosOff }, a.upnp != null && { id: 'upnp', name: 'UPnP', text: 'Lets games and apps open ports by themselves. Safer when off.', on: a.upnp }, a.dmz && { id: 'dmz', name: 'DMZ', text: 'One device is completely open to the internet. It can only be turned off here.', on: true, only: false },
+    ...(sac ? Object.keys(REMOTE).filter(x => sac['w_' + x]?.on).map(x => ({ id: 'w_' + x, name: 'Open to the internet: ' + REMOTE[x], text: 'It can only be turned off here.', on: true, only: false, warn: 'Some providers use this to help you from outside. Ask yours if you are not sure. Your own access at home stays.' })) : [])].filter(Boolean);
+  return { raw, sac, acc, out: { lan: '', routes: false, wanZone: false, noAdd: 'New port forwards are made on the router’s own page: Application, NAT.', noFixed: true, noKey: 'The Wi-Fi password, DNS and fixed addresses are changed on the router’s own page.', radios: nets.map(n => ({ id: String(n.i), band: n.band, channel: String(n.channel), on: n.on, locked: !n.on, why: 'Turn this Wi-Fi on first', channels: CH[n.band] || [] })), wifi: nets.map(n => ({ id: String(n.i), was: n.name, name: n.name, band: n.band, open: false, company: true, on: n.on, guest: false, canOff: true })), forwards, fixed: [], dns: [], dnsOk: false, rules: [], switches } };
+}
+async function netlinkChange(k, s, c) {
+  const { raw, sac, acc, out: now } = await netlinkSetup(s); let title, from = '', to = '', undo = null, check; const wifiSend = async (i, over) => { await hgu(s, '/boaform/formWlanRedirect?redirect-url=/wlbasic.asp&wlan_idx=' + i); const f = hguWifiForm(await hguPage(s, 'wlbasic.asp', /formWlanSetup/), i, over); try { await hguSend(s, '/boaform/admin/formWlanSetup', '/wlbasic.asp', f.on); } catch (e) { if (e instanceof LoggedOut || e instanceof Refused) throw e; } }, nets = async () => hguNets(await hguPage(s, 'status_wlan_info_11n.asp', /RSSI/)), form = async (page, mark, to2, fields) => { const html = await hguPage(s, page, mark); await hguSend(s, to2, '/' + page, { ...fields(html), csrftoken: hguToken(html) }); };
+  switch (c.what) {
+    case 'ssid': { const x = now.wifi.find(y => y.id === c.id && y.was === c.was), n = wifiName(c.value); if (!x) throw new Refused('This changed on the router in the meantime. Open the settings again.'); if (!x.on) throw new Refused('Turn this Wi-Fi on first.'); if (/[^\x20-\x7e]/.test(n)) throw new Refused('Use only plain letters, numbers and signs for this router.'); title = 'Wi-Fi name, ' + x.band; from = x.name; to = n; if (from === to) break; await wifiSend(+x.id, { ssid: n }); undo = { what: 'ssid', id: x.id, was: n, value: x.name }; check = async () => (await nets()).find(y => String(y.i) === x.id)?.name === n; break; }
+    case 'channel': { const x = now.radios.find(y => y.id === c.id), v = String(c.value); if (!x || !x.on || (v !== 'auto' && !x.channels.includes(v))) throw new Refused('This channel is not available here.'); title = 'Channel, ' + x.band; from = x.channel; to = v; if (from === to) break; await wifiSend(+x.id, { chan: v === 'auto' ? '0' : v }); undo = x.channels.includes(x.channel) ? { what: 'channel', id: x.id, value: x.channel } : null; check = async () => { const y = (await nets()).find(z => String(z.i) === x.id); return !!y?.on && (v === 'auto' || String(y.channel) === v); }; break; }
+    case 'wifi': { const x = now.wifi.find(y => y.id === c.id), on = !!c.on; if (!x) throw new Refused('Unknown Wi-Fi.'); title = 'Wi-Fi, ' + x.band; from = x.on ? 'on' : 'off'; to = on ? 'on' : 'off'; if (from === to) break; await hguWifi(s, x.band, on); undo = { what: 'wifi', id: x.id, on: !on }; check = async () => (await nets()).find(y => String(y.i) === x.id)?.on === on; break; }
+    case 'forwardDel': { const i = now.forwards.findIndex(y => y.was === c.was), x = now.forwards[i]; if (!x) throw new Refused('This changed on the router in the meantime. Open the settings again.'); title = 'Port forward ' + (x.name || x.port); from = `port ${x.port} to ${x.to}`; to = 'removed'; const r = raw[i]; await form('app_nat_vrtsvr_cfg.asp', /formVrtsrv/, '/boaform/admin/formVrtsrv', () => ({ action: 'delete', bcdata: 'ld' + [['name', r.name], ...r.kv].map(([n, v]) => packed(n) + packed(v)).join('') + 'ee', 'submit-url': '' })); check = async () => !(await netlinkSetup(s)).out.forwards.some(y => y.was === x.was); break; }
+    case 'switch': { const x = now.switches.find(y => y.id === c.id), on = !!c.on; if (!x) throw new Refused('This setting is not here any more. Open the settings again.'); if (x.only === false && on) throw new Refused('This can only be turned off here.'); title = x.name; from = x.on ? 'on' : 'off'; to = on ? 'on' : 'off'; if (from === to) break; const apply = { apply: 'Apply Changes' };
+      if (x.id === 'level') await form('secu_firewall_level.asp', /filterLevel/, '/boaform/admin/formFirewall', () => ({ filterLevel: on ? '2' : '0', ...apply, 'submit-url': '' })); else if (x.id === 'dos') await form('secu_firewall_dosprev.asp', /dosEnble/, '/boaform/admin/formDos', () => ({ dosEnble: on ? 'on' : 'off', ...apply, 'submit-url': '/secu_firewall_dosprev.asp' }));
+      else if (x.id === 'upnp') await form('app_upnp.asp', /formUpnp/, '/boaform/admin/formUpnp', h => { const sel = /<select\b[^>]*name=["']?ext_if[\s\S]*?<\/select>/i.exec(h)?.[0] || '', o = /<option\b[^>]*>/i.exec(sel)?.[0]; return { daemon: on ? '1' : '0', ...(on && o && { ext_if: attrOf(o, 'value') || '' }), save: 'Save', 'submit-url': '/app_upnp.asp' }; });
+      else if (x.id === 'dmz') await form('fw-dmz.asp', /dmzcap/, '/boaform/formDMZ', h => ({ dmzcap: '0', ip: attrOf([...h.matchAll(/<input\b[^>]*>/gi)].map(m => m[0]).find(t => attrOf(t, 'name') === 'ip') || '', 'value') || '0.0.0.0', save: 'Save/Apply', 'submit-url': '/fw-dmz.asp' }));
+      else { // The boxes for your own home must be known for sure: without them nobody could log in any more.
+        if (!sac.l_web?.on) throw new Refused('The boxes for access from your own home could not be read, so nothing was changed.'); const out = {}; for (const [n, v] of Object.entries(sac)) if (v.box) { if (v.on && n !== x.id) out[n] = '1'; } else out[n] = v.v; await hguSend(s, '/boaform/formSAC', '/rmtacc.asp', { ...out, set: 'Submit', 'submit-url': '/rmtacc.asp', csrftoken: hguToken(acc) }); }
+      undo = x.only === false ? null : { what: 'switch', id: x.id, on: !on }; check = async () => { const y = (await netlinkSetup(s)).out.switches.find(z => z.id === x.id); return x.only === false ? !y : y?.on === on; }; break; }
+    default: throw new Refused('Change this on the router’s own page.');
+  }
+  return { title, from, to, undo, check };
+}
+const FORMS = { cudy: { read: cudySetup, change: cudyChange }, netlink: { read: netlinkSetup, change: netlinkChange } };
+const readForms = async k => ({ ...(await fullTurn(k, s => FORMS[router(k).kind].read(s))).out, kind: router(k).kind, changes: changesOf(k) });
+const changesOf = k => settings.changes.filter(c => c.router === k).slice(0, 20).map(c => ({ id: c.id, t: c.t, title: c.title, from: c.from, to: c.to, undo: !!c.undo && !c.undone, undone: !!c.undone }));
+async function changeForms(k, c, back) {
+  if (radioBusy) throw new Refused('Another change is still running.'); radioBusy = true;
+  try {
+    const r = await fullTurn(k, async s => { const x = await FORMS[router(k).kind].change(k, s, c); if (x.from === x.to) throw new Refused('Nothing changed.'); ownChange[k] = Date.now(); x.sure = await readBack(x.check); ownChange[k] = Date.now(); s.slow = null; s.mid = null; return x; });
+    if (!back) { settings.changes.unshift({ id: crypto.randomBytes(6).toString('hex'), t: Date.now(), router: k, title: r.title, from: r.from, to: r.to, undo: r.undo }); settings.changes.length = Math.min(settings.changes.length, 60); } logIt(clean(router(k).name) + ': ' + clean(r.title) + (back ? ' put back' : ' changed'));
+    return { message: r.sure ? '' : 'Sent, but the router does not show the change yet. Open the settings again in a minute to check.' };
+  } finally { radioBusy = false; }
+}
+async function undoForms(k, id) { const c = settings.changes.find(x => x.id === id && x.router === k); if (!c?.undo || c.undone) throw new Refused('This change can’t be put back here.'); const r = await changeForms(k, c.undo, true); c.undone = true; saveSettings(); return r; }
 
 // ---------- what the page shows ----------
 const root = v => v.routers.find(r => !r.parent && v.routers.some(x => x.parent === r.id) && v.status[r.id].state === 'ok') || v.routers.find(r => v.status[r.id].state === 'ok');
@@ -1759,7 +2133,7 @@ function view(mine) {                              // mine = null: everything
   }
   const any = !mine || mine.size > 0 || settings.routers.some(r => r.kind === 'other');
   // Offline = seen before, but not connected now. Only judged when its router can be read.
-  return { ha: HA, servers: serversNow(any), scan: any ? scanView() : null, tool: any ? tool : { busy: false }, canSave, now, zone: clock(now), routers, status, test, jobs: settings.jobs, controlError: HA ? found.error : '', extras: settings.extras, auto: settings.auto, weekly: settings.weekly, guard: settings.guard, ports: any ? ports : { t: 0, checked: 0, list: [] }, rules: settings.rules, month: any ? { ...months(), limit: settings.month.limit, day: settings.month.day, router: settings.month.router } : null, heal: { on: settings.heal.on, router: settings.heal.router, wait: settings.heal.wait }, daily: { on: settings.daily.on, time: settings.daily.time }, mqtt: settings.mqtt.on, fibres: any ? Object.fromEntries(settings.routers.filter(r => usage.fibre?.[r.id]).map(r => [r.id, usage.fibre[r.id]])) : {}, pub: any ? { ip: pub.ip, country: pub.country, server: pub.server } : null,
+  return { ha: HA, switches: any ? switchesNow() : [], homes: any ? homesNow() : null, quiet: settings.quiet, servers: serversNow(any), scan: any ? scanView() : null, tool: any ? tool : { busy: false }, canSave, now, zone: clock(now), routers, status, test, jobs: settings.jobs, controlError: HA ? found.error : '', extras: settings.extras, auto: settings.auto, weekly: settings.weekly, guard: settings.guard, ports: any ? ports : { t: 0, checked: 0, list: [] }, rules: settings.rules, month: any ? { ...months(), limit: settings.month.limit, day: settings.month.day, router: settings.month.router } : null, heal: { on: settings.heal.on, router: settings.heal.router, wait: settings.heal.wait }, daily: { on: settings.daily.on, time: settings.daily.time }, mqtt: settings.mqtt.on, fibres: any ? Object.fromEntries(settings.routers.filter(r => usage.fibre?.[r.id]).map(r => [r.id, usage.fibre[r.id]])) : {}, pub: any ? { ip: pub.ip, country: pub.country, server: pub.server } : null,
     links: any ? Object.fromEntries(settings.routers.filter(r => usage.link?.[r.id]).map(r => [r.id, usage.link[r.id].slice(-288)])) : {},
     boxes: HA ? Object.entries(found.boxes).map(([id, b]) => ({ id, name: b.name || id })) : [], choices: HA ? found.choices : [], tests: settings.tests.slice(0, 20),
     offline: Object.entries(usage.known).filter(([mac, x]) => status[x.router]?.state === 'ok' && !online.has(mac)).map(([mac, x]) => extra({ ...x, mac })),
@@ -1808,7 +2182,7 @@ function monthBody(m) {
   const limit = Number(m.limit || 0), day = Number(m.day || 1); if (!(limit >= 0 && limit <= 1000000)) throw new Refused('Enter the limit in GB.'); if (!Number.isInteger(day) || day < 1 || day > 28) throw new Refused('Choose a day from 1 to 28.');
   return { limit, day, router: router(m.router) ? m.router : '' };
 }
-function guardBody(x) { const upload = Number(x.upload || 0); if (!(upload >= 0 && upload <= 10000)) throw new Refused('Enter the upload in GB.'); return { change: !!x.change, cameras: !!x.cameras, upload }; }
+function guardBody(x) { const upload = Number(x.upload || 0); if (!(upload >= 0 && upload <= 10000)) throw new Refused('Enter the upload in GB.'); return { change: !!x.change, cameras: !!x.cameras, upload, cable: x.cable !== false }; }
 function healBody(x) { const wait = Number(x.wait); if (!Number.isInteger(wait) || wait < 5 || wait > 120) throw new Refused('Choose 5 to 120 minutes.'); return { on: !!x.on, router: router(x.router) ? x.router : '', wait }; }
 async function changeSettings(b) {
   if (b.daily) { if (minutes(b.daily.time) == null) throw new Refused('Enter a time for the daily summary.'); settings.daily = { ...settings.daily, on: !!b.daily.on, time: b.daily.time }; }
@@ -1820,13 +2194,14 @@ async function changeSettings(b) {
   if (b.auto) { if (minutes(b.auto.time) == null) throw new Refused('Enter a time for the nightly test.'); settings.auto = { ...settings.auto, on: !!b.auto.on, time: b.auto.time }; }
   if (b.weekly) settings.weekly = { ...settings.weekly, on: !!b.weekly.on };
   if (b.guard) settings.guard = guardBody(b.guard);
+  if (b.quiet) { const key = String(b.quiet.key), where = key.split('|')[0]; if (key.length > 120 || !key.includes('|') || (where && !router(where) && !switchOf(where))) throw new Refused('Bad request.'); settings.quiet = settings.quiet.filter(q => q !== key); if (b.quiet.on && settings.quiet.length < 300) settings.quiet.push(key); }
   if (b.fine) { if (!/^[0-9a-f]{16}$/.test(b.fine.key)) throw new Refused('Bad request.'); if (b.fine.on) settings.fine[b.fine.key] = true; else delete settings.fine[b.fine.key]; }
   if (b.month) settings.month = { ...settings.month, ...monthBody(b.month) };
   if (b.heal) { const x = healBody(b.heal); if (x.on && !router(x.router)) throw new Refused('Choose a router.'); settings.heal = { ...settings.heal, ...x }; }
   saveSettings();
 }
 // ---------- backup: names, settings and history, never logins ----------
-const backup = () => ({ app: 'my-network', version: 1, saved: new Date().toISOString(), settings: { routers: settings.routers, devices: settings.devices, extras: settings.extras, auto: settings.auto, weekly: settings.weekly, month: { limit: settings.month.limit, day: settings.month.day, router: settings.month.router }, heal: { on: settings.heal.on, router: settings.heal.router, wait: settings.heal.wait }, daily: { on: settings.daily.on, time: settings.daily.time }, guard: settings.guard, rules: settings.rules, outages: settings.outages, tests: settings.tests }, usage: { days: usage.days, known: usage.known } });
+const backup = () => ({ app: 'my-network', version: 1, saved: new Date().toISOString(), settings: { routers: settings.routers, devices: settings.devices, extras: settings.extras, auto: settings.auto, weekly: settings.weekly, month: { limit: settings.month.limit, day: settings.month.day, router: settings.month.router }, heal: { on: settings.heal.on, router: settings.heal.router, wait: settings.heal.wait }, daily: { on: settings.daily.on, time: settings.daily.time }, guard: settings.guard, quiet: settings.quiet, switches: settings.switches, rules: settings.rules, outages: settings.outages, tests: settings.tests }, usage: { days: usage.days, known: usage.known } });
 function restore(b) {
   const s = b.settings, u = b.usage, obj = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {}, arr = x => Array.isArray(x) ? x : [], num = x => Number.isFinite(x) && x >= 0 ? x : 0, idOk = x => /^(cudy|tplink|(cudy|openwrt|other|netlink|tplink|asus|fritz)_[0-9a-f]{8})$/.test(x);
   if (b.app !== 'my-network' || !s || !u) throw new Refused('This is not a My Network backup.');
@@ -1845,6 +2220,12 @@ function restore(b) {
   try { if (s.month) settings.month = monthBody(s.month); } catch {} try { if (s.heal) { const x = healBody(s.heal); settings.heal = { ...settings.heal, ...x, on: x.on && !!x.router }; } } catch {}
   if (minutes(s.daily?.time) != null) settings.daily = { on: !!s.daily.on, time: s.daily.time };
   try { if (s.guard) settings.guard = guardBody(s.guard); } catch {}
+  if (Array.isArray(s.switches)) {
+    const list = []; for (const x of s.switches.slice(0, 12)) if (x && /^sw_[0-9a-f]{8}$/.test(x.id) && Object.hasOwn(SWITCHES, String(x.kind)) && homeAddress(x.address) && !list.some(y => y.id === x.id || y.address === x.address)) list.push({ id: x.id, kind: x.kind, name: text40(x.name) || 'Switch', address: x.address, full: false });
+    // A saved login stays only with the same switch at the same address.
+    for (const old of settings.switches) if (!list.some(x => x.id === old.id && x.kind === old.kind && x.address === old.address)) { clearTimeout(sw[old.id]?.timer); delete sw[old.id]; delete logins['@' + old.id]; } store('logins.json', logins); settings.switches = list; for (const x of list) startSwitch(x.id);
+  }
+  settings.quiet = arr(s.quiet).filter(q => typeof q === 'string' && q.includes('|') && q.length <= 120).slice(0, 300);
   settings.rules = []; for (const x of arr(s.rules).slice(0, 40)) try { settings.rules.push(setRule(x)); } catch {}
   optionAddress(); Object.assign(usage, { days, known: seen }); dirty = true; save(); saveSettings(); for (const r of settings.routers) if (HA || open(r.id)) connect(r.id);
   return { message: `Restored ${routers.length} routers and ${Object.keys(devices).length} device settings.` };
@@ -1867,13 +2248,13 @@ function changeRouters(b) {
   }
   if (b.action === 'edit') {
     if ('via' in b) { const v = String(b.via); if (!['auto', 'none'].includes(v)) { if (!router(v)) throw new Refused('Unknown router.'); for (let x = router(v), n = 0; x && n < 13; n++) { if (x === r) throw new Refused('That would make a loop.'); x = router(x.via); } } r.via = v; }
-    if (name) r.name = name; if ('prefix' in b) r.prefix = /^[a-z0-9_]{0,80}$/.test(b.prefix) ? b.prefix : ''; if ('lan' in b) { const n = Number(b.lan); if (!Number.isInteger(n) || n < 0 || n > 8) throw new Refused('Choose 0 to 8 ports.'); r.lan = n; } if ('full' in b) { if (r.kind !== 'openwrt') throw new Refused('Full access is only for OpenWrt for now.'); r.full = !!b.full; } saveSettings(); return {}; }
+    if (name) r.name = name; if ('prefix' in b) r.prefix = /^[a-z0-9_]{0,80}$/.test(b.prefix) ? b.prefix : ''; if ('lan' in b) { const n = Number(b.lan); if (!Number.isInteger(n) || n < 0 || n > 8) throw new Refused('Choose 0 to 8 ports.'); r.lan = n; } if ('full' in b) { if (!FULL.includes(r.kind)) throw new Refused('Full access works for Cudy, Netlink and OpenWrt.'); r.full = !!b.full; } saveSettings(); return {}; }
   if (b.action === 'remove') {
     if (settings.jobs.some(j => j.router === r.id)) throw new Refused('Its Wi-Fi is off on a timer. Turn the Wi-Fi on first.');
     const s = active[r.id]?.s; drop(r.id); clearTimeout(retry[r.id]); delete logins[r.id]; delete savedBad[r.id]; store('logins.json', logins);
     if (s) KINDS[r.kind].logout(s).catch(() => {});
     settings.routers = settings.routers.filter(x => x !== r); for (const [mac, x] of Object.entries(usage.known)) if (x.router === r.id) delete usage.known[mac];
-    if (HA && settings.mqtt.on) forgetMqtt([r.id]); if (usage.fibre) delete usage.fibre[r.id]; delete settings.finger[r.id]; settings.changes = settings.changes.filter(c => c.router !== r.id);
+    if (HA && settings.mqtt.on) forgetMqtt([r.id]); if (usage.fibre) delete usage.fibre[r.id]; delete settings.finger[r.id]; settings.changes = settings.changes.filter(c => c.router !== r.id); sockets.delete(r.id); settings.quiet = settings.quiet.filter(q => !q.startsWith(r.id + '|'));
     if (settings.heal.router === r.id) Object.assign(settings.heal, { on: false, router: '' }); if (settings.month.router === r.id) settings.month.router = '';
     settings.rules = settings.rules.filter(x => x.body.router !== r.id); if (usage.baseline) delete usage.baseline[r.id]; dirty = true; saveSettings(); return {};
   }
@@ -1894,6 +2275,7 @@ async function control(b, can, byRule) {
   if (b.action === 'scan') { if (look.busy) throw new Refused('The scan is already running.'); scanAll(can).catch(e => console.error('Scan:', e.message)); return {}; }
   if (b.action === 'tool') return runTool(b);
   if (b.action === 'adblock') { const mins = Number(b.minutes || 0), ok = await setAd(!!b.on, mins); alertLog('Ad blocker turned ' + (b.on ? 'on' : 'off' + (mins ? ' for ' + mins + ' minutes' : ''))); return { message: ok ? '' : 'Sent, but not confirmed yet.' }; }
+  if (b.action === 'switch') return controlSwitch(b);
   const r = router(b.router); if (!r || !can(r.id)) throw new Refused('Unknown router.');
   if (b.action === 'setup') return changeSetup(r.id, b.change || {}); if (b.action === 'undo') return undoSetup(r.id, String(b.id));
   if (b.action === 'wifi') {
@@ -1979,10 +2361,12 @@ http.createServer(async (req, res) => {
     if (req.method !== 'POST') return send(res, 404, { message: 'Not found' });
     const body = await readJson(req, url === '/api/restore' ? 8e6 : 4096), k = body.router;
     if (url === '/api/routers') return send(res, 200, changeRouters(body));
-    if (['/api/device', '/api/control', '/api/speedtest', '/api/extras', '/api/rules', '/api/settings', '/api/restore', '/api/service'].includes(url)) {
+    if (['/api/device', '/api/control', '/api/speedtest', '/api/extras', '/api/rules', '/api/settings', '/api/restore', '/api/service', '/api/switch', '/api/homes'].includes(url)) {
       // A new, empty copy may restore a backup before its first login.
       if (!member && !(url === '/api/restore' && !settings.routers.length)) throw new Refused('Log in to a router first.');
       if (url === '/api/extras') return send(res, 200, changeExtras(body));
+      if (url === '/api/switch') return send(res, 200, await changeSwitch(body));
+      if (url === '/api/homes') return send(res, 200, await changeHomes(body));
       if (url === '/api/service') return send(res, 200, await changeService(body));
       if (url === '/api/rules') return send(res, 200, changeRules(body));
       if (url === '/api/settings') { await changeSettings(body); return send(res, 200, {}); }
@@ -2024,5 +2408,6 @@ http.createServer(async (req, res) => {
   console.log(HA ? 'My Network is running. Time here: ' + clock() : `Open http://localhost:${PORT}`);
   for (const r of settings.routers) if (HA || open(r.id)) connect(r.id);
   if (HA) listen();
+  for (const x of settings.switches) startSwitch(x.id); openShare();
   check(); setInterval(check, CHECK); services(); setInterval(services, FAST ? 300 : 3000);
 });

@@ -54,15 +54,68 @@ A normal API key works too: leave the client ID empty. It stops after 90 days at
 
 Open **Servers** and choose **Connect** on the ad blocker card. Enter the address of Pi-hole 6 or AdGuard Home and its password. AdGuard Home also needs the username. If your Pi-hole asks for a second code, use an app password.
 
-## Full access for OpenWrt
+## Full access
 
-Turn on **Full access** for the router on the **Controls** page, then choose **Open settings**. It is off at first. You can change:
+Turn on **Full access** for the router on the **Controls** page, then choose **Open settings**. It is off at first.
 
-- Wi-Fi name, password and channel, and guest Wi-Fi
-- Port forwards and fixed addresses
-- DNS servers, and firewall rules on or off
+| You can change | OpenWrt | Cudy | Netlink |
+|---|---|---|---|
+| Wi-Fi name | Yes | Yes | Yes |
+| Wi-Fi password | Yes | Yes | On its own page |
+| Wi-Fi channel | Yes | Yes | Yes |
+| Guest Wi-Fi | Yes | Yes | No |
+| Port forwards | Yes | Yes | Remove only |
+| Fixed addresses | Yes | Yes | On its own page |
+| DNS servers | Yes | Yes | On its own page |
+| Firewall | Rules on or off | Firewall, attack protection, ping | Level, attack protection |
+| UPnP | On its own page | Yes | Yes |
+| Remote access and DMZ | On its own page | On its own page | Turn off only |
 
-Before each change the app shows the old and the new value and asks you. If the router can't be reached after a change, it puts the old setting back by itself after a minute. The last changes are listed with a **Put back** button. A Wi-Fi password is the exception: it can't be put back, so write it down.
+Before each change the app shows the old and the new value and asks you. The last changes are listed, most of them with a **Put back** button. A Wi-Fi password can't be put back, so write it down.
+
+- **OpenWrt** puts the old setting back by itself after a minute if it can't be reached after a change.
+- **Cudy and Netlink** don't do that. The app reads the setting again after each change and tells you if it did not work. Change Wi-Fi settings while your computer is on a cable, if you can.
+
+## Cable alerts
+
+You get an alert within seconds when a LAN cable is unplugged, and when it is back. To turn it off for some sockets, open **Security** and look under **Watch for me**. A Cudy with its original firmware doesn't tell which socket has a cable. A managed switch behind it does.
+
+## Managed switches
+
+**Add a switch**
+
+1. Give the switch a fixed address and find it, for example `192.168.1.2`.
+2. In My Network, open **Network center > Switches** and choose how to read it:
+   - **SNMP** works with most brands. On the switch's own page, turn on SNMP version 2c, choose your own community names instead of `public` and `private`, and allow only the address of the computer My Network runs on.
+   - **Its web page** is for small, simple web-managed switches without SNMP. Enter the username and password of the switch. The app first checks whether it knows the page.
+3. Choose **Add switch**.
+
+| | With SNMP | With its web page |
+|---|---|---|
+| Sockets, cable speed, devices on each socket | Yes | Yes |
+| Speed of the traffic | Yes | Only if the switch counts bytes. Otherwise the lights show how busy each socket is |
+| VLANs | Yes, if the switch shares them | Yes |
+| Turn a socket on or off | With a write community | Yes |
+| Change VLANs | With a write community | Yes, on known pages |
+| Traffic limits | No, set them on the switch's own page | Yes |
+
+**Allow changes** is off at first. When it is on, click a socket for its controls. The app finds the sockets that lead to your router and to itself, and doesn't let you turn them off. If it can't tell which ones they are, it says so before a change.
+
+Devices in different VLANs can't reach each other. Your router must also know the VLAN, or its devices have no internet.
+
+An unmanaged switch has no settings and can't be read by any app. You can still draw it on the **Data flow** page.
+
+## All homes
+
+**Before you start:** install My Network 0.11.0 or newer and [Tailscale](https://tailscale.com) in both homes, with the same Tailscale account.
+
+1. In the **other home**, open **Dashboard > All homes**. Under **Share this home**, tick **Let my other home see this home** and choose **Save**.
+2. Copy the **Tailscale address** (it starts with 100) and the **key** you see there.
+3. In the home where you want to see both, open **Dashboard > All homes**, enter the address and key under **Add your other home**, and choose **Add home**.
+
+If My Network runs in Home Assistant in the home where you want to **see both**, turn off **Userspace networking** in the configuration of the Tailscale app there and restart it. Otherwise it can't reach the other home. On Windows this is not needed.
+
+The other home sends only a summary: speed, routers, sockets, number of devices and alert titles. It is encrypted with the key. Logins and device addresses are never sent, and nothing can be changed from outside. You get an alert when the other home stops answering or has no internet.
 
 ## Network scanner and tools
 
@@ -118,7 +171,7 @@ On the **Controls** page you can restart the router and turn each Wi-Fi band on 
 
 ## Security page
 
-It shows what looks risky on your routers, new devices, blocked devices, and who came and left in the last 24 hours. **Check now** looks for Telnet, FTP, Remote Desktop and screen sharing on your own devices. It is a quick look, not a full security test. The app changes none of these settings by itself.
+It shows what looks risky on your routers, new devices, blocked devices, and who came and left in the last 24 hours. **Check now** looks for Telnet, FTP, Remote Desktop and screen sharing on your own devices. It is a quick look, not a full security test. The app changes none of these settings by itself. It also has the settings for alerts about cables, cameras and uploads.
 
 ## Who is home
 
@@ -151,7 +204,7 @@ On the **Statistics** page, enter your limit in GB and the day your month starts
 
 ## Cudy controls
 
-Reading a Cudy works by itself. Its switches (Wi-Fi, LED, restart and more) come from the **Cudy Router** integration in HACS, version 1.3.51 or newer. To block the internet of single devices, turn on client controls in that integration's options.
+Reading a Cudy and full access to its settings work by themselves. Its switches (Wi-Fi, LED, restart and more) come from the **Cudy Router** integration in HACS, version 1.3.51 or newer. To block the internet of single devices, turn on client controls in that integration's options.
 
 ## Phone alerts
 
