@@ -14,7 +14,7 @@ Your whole home network in one panel, with **any router**. See every device, rou
 
 ## What is new
 
-**Version 0.11.0**
+**Version 0.12.0**
 
 ![A managed switch with its sockets, lights, VLANs and devices](images/switches.png)
 

@@ -1230,7 +1230,7 @@ async function checkRest() {
     try { if (await setPause(mac, want)) { if (want) settings.paused[mac] = true; else delete settings.paused[mac]; alertUser('control', want ? 'Internet blocked by schedule' : 'Internet back by schedule', nameOf(mac)); } }
     catch (e) { console.error('Schedule:', e.message); }
   }
-  if (HA) await sendSensors().catch(e => console.error('Sensors:', e.message));
+  if (HA) { await sendSensors().catch(e => console.error('Sensors:', e.message)); await sendPanel(); }
 }
 // A rule is one control with a time. Only these controls can be used.
 function ruleBody(b) {
@@ -1353,6 +1353,30 @@ async function sendSensors() {
   if (ms != null) await set('sensor.my_network_response_time', ms, 'response time', { unit_of_measurement: 'ms', device_class: 'duration', state_class: 'measurement' });
   if (settings.mqtt.on) await sendMqtt(s).catch(e => console.error('MQTT:', e.message));
   if (quality.online != null) await set('binary_sensor.my_network_internet', quality.online ? 'on' : 'off', 'internet', { device_class: 'connectivity' });
+}
+// The list for Wall Panel Designer: routers, sockets and devices. It goes to the integration itself and not into
+// a sensor, because Home Assistant would write every change into its database.
+const short = v => crypto.createHash('sha256').update('panel ' + v).digest('hex').slice(0, 12), mbit = n => n == null || !Number.isFinite(+n) ? null : Math.max(0, Math.round(+n / 1e4) / 100);
+function panelList(v) {
+  const top = root(v), d = top && v.status[top.id], main = top?.id || v.routers[0]?.id || '', own = new Set(v.routers.map(r => r.id)), at = new Map(), name = (x, other) => clean(x).slice(0, 60) || other;
+  const jack = p => ({ n: String(p.name || '').slice(0, 30), k: ['wan', 'fibre'].includes(p.kind) ? p.kind : 'lan', on: typeof p.on === 'boolean' ? p.on : null, s: p.speed > 0 ? +p.speed : null, d: mbit(p.down), u: mbit(p.up) });
+  const boxes = v.routers.map(r => { const x = v.status[r.id], good = x.state === 'ok'; return { id: String(r.id), n: name(r.name, 'Router'), k: 'wifi', up: r.parent ? String(r.parent) : '', on: good ? true : x.state === 'error' ? false : null, s: good && x.fibre ? 'Fibre ' + x.fibre : '', d: good && x.counted !== false ? mbit(x.down) : null, u: good && x.counted !== false ? mbit(x.up) : null, j: good ? (x.jacks || []).slice(0, 24).map(jack) : [] }; });
+  for (const s of v.switches) { const id = 'sw_' + s.id, keep = s.keep || [], line = (s.ports || []).find(p => keep.includes(p.n)); boxes.push({ id, n: name(s.name, 'Switch'), k: 'netswitch', up: main, on: !s.error, s: String(s.model || '').slice(0, 40), d: mbit(line?.down), u: mbit(line?.up), j: (s.ports || []).slice(0, 52).map(p => { const up = keep.includes(p.n), list = up ? [] : p.devices || []; for (const m of list) at.set(m.mac, id); return { ...jack(p), dv: list.slice(0, 8).map(m => short(m.mac)) }; }) }); }
+  for (const x of v.extras) boxes.push({ id: x.id, n: name(x.name, 'Switch'), k: x.type === 'extender' ? 'accesspoint' : x.type === 'router' ? 'wifi' : 'netswitch', up: '', on: true, s: '', d: null, u: null, j: [], via: x.via });
+  const known2 = new Set(boxes.map(b => b.id)), place = via => known2.has(via) ? via : at.get(via) || ''; for (const b of boxes) if ('via' in b) { b.up = place(b.via) || main; delete b.via; }
+  // A device that two routers know belongs to the one it is really connected to.
+  const all = new Map(); for (const r of v.routers) { const x = v.status[r.id]; if (x.state === 'ok') for (const e of x.devices) { if (boxes.some(b => b.n === name(nameOf(e.mac, e), '')) || v.routers.some(o => o.address && e.ip === o.address.replace(/^https?:\/\//, '').split(/[:/]/)[0])) continue; const was = all.get(e.mac); if (!was || (was.link === 'Home network' && e.link !== 'Home network')) all.set(e.mac, { ...e, router: r.id }); } }
+  // A switch hangs behind the router that knows most of its devices.
+  for (const b of boxes) if (b.k === 'netswitch' && b.id.startsWith('sw_')) { const n = {}; for (const [m, id] of at) if (id === b.id && all.has(m)) { const r = all.get(m).router; n[r] = (n[r] || 0) + 1; } b.up = String(Object.keys(n).sort((x, y) => n[y] - n[x])[0] || main); }
+  const one = (e, on) => ({ id: short(e.mac), n: name(nameOf(e.mac, e), 'Device'), t: e.type || '', on, up: String(place(e.via) || at.get(e.mac) || (own.has(e.router) ? e.router : main)), w: at.has(e.mac) || /^(wired|powerline)/i.test(e.link || ''), d: on ? mbit(e.down) : null, u: on ? mbit(e.up) : null });
+  // Of the devices that are away only those you gave a name, so the wall stays tidy.
+  const away = v.offline.filter(e => e.given && !all.has(e.mac)).slice(0, 40);
+  return { v: 1, on: v.quality.online ?? null, ms: v.quality.points.at(-1)?.ms ?? null, d: d?.state === 'ok' && d.counted !== false ? mbit(d.down) : null, u: d?.state === 'ok' && d.counted !== false ? mbit(d.up) : null, boxes: boxes.slice(0, 40), devices: [...[...all.values()].map(e => one(e, true)), ...away.map(e => one(e, false))].slice(0, 200) };
+}
+let panelRest = 0;                                 // the integration is not installed: ask again after 10 minutes
+async function sendPanel() {
+  if (Date.now() < panelRest) return;
+  try { await ha('/wall_panel_designer/network', panelList(view(null))); } catch (e) { panelRest = Date.now() + 600000; if (!/ 40[45] /.test(e.message)) console.error('Wall panel:', e.message); }
 }
 let checking = false;
 async function check() {

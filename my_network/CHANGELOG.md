@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.0
+
+- **Works with Wall Panel Designer:** if you use the integration [Wall Panel Designer](https://github.com/shanadoor1108/wall-panel-designer) 0.7.0 or newer, its network page fills by itself with your routers, sockets, devices and speed. The list goes only to your own Home Assistant, and holds no passwords
+
 ## 0.11.0
 
 - **Alert when a cable is unplugged:** within seconds, with the name of the socket. For Netlink and OpenWrt routers, TP-Link models that show their sockets, managed switches, and the computer the app runs on. A loose cable gives one clear alert instead of many

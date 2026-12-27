@@ -223,6 +223,10 @@ On the **Alerts** page, turn on **Daily summary at**, choose a time and choose *
 | `notify_problems` | Alert when the internet, a router or a watched device goes down, and for security alerts |
 | `notify_service` | The phone that gets the alerts |
 
+## Show it on a wall panel
+
+If you use the integration **Wall Panel Designer** 0.7.0 or newer, this app sends it the list of routers, sockets and devices every 30 seconds. There is nothing to set up. The list stays in your own Home Assistant and holds no passwords. Without the integration nothing is sent.
+
 ## Privacy
 
 Router passwords are stored in this app's private data folder in Home Assistant, and are part of Home Assistant backups. The app contacts the internet only to check the connection (1.1.1.1 and 8.8.8.8), and for the speed test and your public IP (Cloudflare). If you connect Tailscale, it also asks Tailscale for your device list. **Tools** contacts the address you enter. Keys are stored like router passwords and are sent only to their own service. Before you share a screenshot, choose **Hide details** at the top. Group names stay visible. A nightly speed test is on at first. You can turn it off on the **Speed test** page.
