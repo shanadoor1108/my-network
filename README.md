@@ -73,6 +73,9 @@ Older versions are in the [list of changes](my_network/CHANGELOG.md).
 - See whether your fibre signal is getting weaker (Netlink).
 - Turn Wi-Fi off at night and on again in the morning.
 - Block the internet for a device, now or every night.
+- Block a website for everyone at home (Netlink).
+- Give a device a fixed address, choose your DNS servers or open a port, without the router's own page (Cudy, OpenWrt and Netlink).
+- Stay logged in to a Netlink, without typing its code each time.
 - See what looks risky on your network, and who came and left.
 - Check whether slow internet comes from your provider or from your Wi-Fi.
 - See whether your Proxmox server, its virtual machines and your Tailscale devices are online.
@@ -94,9 +97,10 @@ Older versions are in the [list of changes](my_network/CHANGELOG.md).
 | Restart, switches and automations | With a Home Assistant integration | Restart and Wi-Fi | With the Cudy Router integration | Yes | Yes |
 | Block a device | With some integrations | TP-Link and FRITZ!Box | With the Cudy Router integration | If it is your main router | Yes |
 | Alert when a cable is unplugged | No | TP-Link, if the model shows its sockets | Not with its original firmware | Yes | Yes |
-| Change router settings (full access) | No | No | Yes, if you turn it on | Yes, if you turn it on | Partly, if you turn it on |
+| Change router settings ([full access](#full-access)) | No | No | Yes, if you turn it on | Yes, if you turn it on | Yes, if you turn it on |
+| Dynamic DNS, and blocking a website | No | No | No | No | Yes, with full access |
 | Security check | UPnP only | UPnP only | No | Port forwards and open Wi-Fi | Yes |
-| Router password needed | No | Yes | Yes | Yes | Yes, and a code |
+| Router password needed | No | Yes | Yes | Yes | Yes, and a code. The app can [fill in both](#netlink-the-code) |
 
 **Any brand, without a password** works with routers like Netgear, D-Link, Huawei, ZTE, Tenda, or the box from your internet provider. Every brand locks its details differently, so without a login the app shows only what the router shares with every device at home. A TP-Link, ASUS or FRITZ!Box whose login does not work can use this type too.
 
@@ -140,7 +144,7 @@ The integrations are only for Home Assistant. On Windows you have everything tha
 
 You can use one router or up to 12, in any mix. Except for Cudy and OpenWrt, Home Assistant must be on the same network as that router.
 
-> This is an early version. Live monitoring was tested with the two routers above. The type without a password was tested on a real Cudy WR3000, and with a simulated router. The **TP-Link, ASUS and FRITZ!Box** logins were tested with simulated routers only, not with real ones. The **Netlink** type was tested with saved pages of a real router, and its login with a simulated one. The scanner and tools were tested on a real network from Windows. **Proxmox, Tailscale, Pi-hole and AdGuard Home** with a key, **full access**, **managed switches** and **all homes** were tested with simulated equipment only. The buttons, Wi-Fi switches, blocking, automations, phone alerts and MQTT devices were tested with simulated routers and a simulated Home Assistant. Please [tell us](https://github.com/shanadoor1108/my-network/issues) how yours works.
+> This is an early version. Live monitoring was tested with the two routers above. The type without a password was tested on a real Cudy WR3000, and with a simulated router. The **TP-Link, ASUS and FRITZ!Box** logins were tested with simulated routers only, not with real ones. The **Netlink** type was tested with saved pages of a real router, and its login, automatic login and changes with a simulated one. The scanner and tools were tested on a real network from Windows. **Proxmox, Tailscale, Pi-hole and AdGuard Home** with a key, **full access**, **managed switches** and **all homes** were tested with simulated equipment only. The buttons, Wi-Fi switches, blocking, automations, phone alerts and MQTT devices were tested with simulated routers and a simulated Home Assistant. Please [tell us](https://github.com/shanadoor1108/my-network/issues) how yours works.
 
 ## Install
 

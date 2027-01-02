@@ -7,7 +7,7 @@
 1. Open **My Network** in the side menu and choose **Add router**.
 2. Choose **Find my router**. It fills in the type, name and address. You can also enter them by hand.
 3. Choose **Add router**.
-4. For the types with a login, enter the router's own username and password on the **Dashboard**. For a Netlink router, also type the code shown there.
+4. For the types with a login, enter the router's own username and password on the **Dashboard**. For a Netlink router, also type the code shown there, or turn on [automatic login](#the-netlink-code).
 
 ## Types of router
 
@@ -15,7 +15,7 @@
 - **TP-Link Archer or Mercusys, ASUS, FRITZ!Box** with login: Wi-Fi names, devices on cable and on Wi-Fi, router health, Wi-Fi on and off, and restart. TP-Link and FRITZ!Box can also block devices. New: tested with simulated routers only.
 - **Cudy** on its original firmware (tested on a WR3000 V1.0): everything, including data per device.
 - **OpenWrt** with the LuCI web page (tested with 24.10): everything, including data per device.
-- **Netlink fibre router** (made for the XPON+2GE+1POTS+2WIFI model): fibre signal, total speed and data, each LAN port, devices with their Wi-Fi signal, Wi-Fi on and off, restart, and blocking devices. Data per device is not available.
+- **Netlink fibre router** (made for the XPON+2GE+1POTS+2WIFI model): fibre signal, total speed and data, each LAN port, devices with their Wi-Fi signal, Wi-Fi on and off, restart, blocking devices, and automatic login. With full access also DNS, Dynamic DNS, fixed addresses, port forwards, Wi-Fi name and password, and blocking websites. Data per device is not available.
 
 Except for Cudy and OpenWrt, the app must be on the same network as the router (the first three numbers of the address must match).
 
@@ -174,7 +174,7 @@ A phone or tablet can come back under another address when its private Wi-Fi add
 
 ## Netlink controls
 
-On the **Controls** page you can restart the router and turn each Wi-Fi band on or off. After a restart, type the code again. If you turn Wi-Fi off for some time, it comes back by itself only while the login to the router is still open.
+On the **Controls** page you can restart the router and turn each Wi-Fi band on or off. After a restart, type the code again, or use automatic login. If you turn Wi-Fi off for some time, it comes back by itself only while the login to the router is still open.
 
 ## Security page
 
