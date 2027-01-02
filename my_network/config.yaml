@@ -1,6 +1,6 @@
 name: "My Network"
 description: "Your whole home network in one panel: routers of any brand, managed switches, devices, alerts and controls"
-version: "0.12.0"
+version: "0.13.0"
 slug: "my_network"
 init: false
 arch:

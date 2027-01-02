@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.13.0
+
+- **Automatic login for Netlink:** save the password once, and the app fills in the password and the code when the router ends the login. Off until you turn it on. It stops after 2 refused tries
+- **DNS for Netlink:** choose the DNS servers, and add or remove Dynamic DNS names
+- **Fixed addresses and new port forwards** for Netlink
+- **Wi-Fi password** for Netlink
+- **Block a device by its address, or a website,** with the Netlink router's own lists
+- **Restart by itself:** see whether your Netlink restarts every day, and turn that on or off
+- **New safety warning** when a port forward opens the router's own login page to the internet
+- **Fixed:** the full access window could turn off the Wi-Fi that My Network itself uses. It now refuses
+- **Fixed:** the port at the device and the protocol were missing in the list of Netlink port forwards
+- **Fixed:** the login card was too wide on phones
+
+Good to know: the new Netlink functions follow the pages of a real router, but changing settings and the automatic login were tested with a simulated router only. Please [tell us](https://github.com/shanadoor1108/my-network/issues) how they work for you.
+
 ## 0.12.0
 
 - **Works with Wall Panel Designer:** if you use the integration [Wall Panel Designer](https://github.com/shanadoor1108/wall-panel-designer) 0.7.0 or newer, its network page fills by itself with your routers, sockets, devices and speed. The list goes only to your own Home Assistant, and holds no passwords

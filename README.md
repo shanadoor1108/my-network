@@ -14,6 +14,11 @@ Your whole home network in one panel, with **any router**. See every device, rou
 
 ## What is new
 
+**Version 0.13.0**
+
+- **[Automatic login for Netlink](#netlink-the-code)**: save the password once, and the app types the code for you. Off until you turn it on.
+- **[Full access for Netlink](#full-access)** now covers DNS, Dynamic DNS, fixed addresses, new port forwards, the Wi-Fi password, blocking a device or a website, and the daily restart.
+
 **Version 0.12.0**
 
 ![A managed switch with its sockets, lights, VLANs and devices](images/switches.png)
@@ -105,7 +110,7 @@ Most routers need nothing extra. For some controls the app uses an integration t
 |---|---|---|
 | **Cudy** with its original firmware | Cudy | For restart, the Wi-Fi timer and blocking: **Cudy Router** from HACS, version 1.3.51 or newer. Everything else works without it |
 | **OpenWrt**, on a router of any brand | OpenWrt | None |
-| **Netlink** fibre router | Netlink | None. If you also want its sensors as normal Home Assistant entities, add [Netlink Router](https://github.com/shanadoor1108/netlink-router) from HACS |
+| **Netlink** fibre router | Netlink | None. If you also want its sensors, switches and actions as normal Home Assistant entities, add [Netlink Router](https://github.com/shanadoor1108/netlink-router) from HACS |
 | **TP-Link Archer, Mercusys** | TP-Link | None. If the login does not work on your model: **TP-Link Router** from HACS |
 | **TP-Link Deco** | Any brand, without a password | **TP-Link Deco** from HACS |
 | **ASUS** | ASUS | None. To block devices: **AsusRouter** from HACS |
@@ -181,7 +186,7 @@ The app first checks that the router really is this brand, and only then sends t
 
 ![Routers page with a TP-Link, an ASUS and a FRITZ!Box](images/routers.png)
 
-### Netlink: type the code
+### Netlink: the code
 
 Netlink asks for a code at each login. The app shows it on the **Dashboard**:
 
@@ -190,6 +195,8 @@ Netlink asks for a code at each login. The app shows it on the **Dashboard**:
 3. Choose **Log in**.
 
 The login is saved. Next time the password is filled in, and you type only the code. The app stays logged in until the router ends the login, for example after a restart. You then get an alert.
+
+**Automatic login (off at first):** tick **Save the password** and **Log in again by itself**. The app then fills in the saved password and the code whenever the router ends the login. It stops after 2 refused tries and sends you an alert, so the router does not get locked. Use it only for your own router.
 
 ![Netlink login with the code from the router](images/netlink-login.png)
 
@@ -430,7 +437,7 @@ Open **Servers** and choose **Connect** on the ad blocker card. Enter the addres
 |---|---|
 | **Cudy** | [Full access](#full-access). With the Cudy Router integration also restart, each Wi-Fi band, and the other switches and buttons it offers for your model |
 | **OpenWrt** | Restart it, switch each Wi-Fi band, restart only the Wi-Fi, and [full access](#full-access) |
-| **Netlink** | Restart it, switch each Wi-Fi band, block devices, and [full access](#full-access). After a restart, type its code again |
+| **Netlink** | Restart it, switch each Wi-Fi band, block devices, and [full access](#full-access). After a restart, type its code again, or use [automatic login](#netlink-the-code) |
 | **TP-Link, ASUS, FRITZ!Box** with login | Restart it and switch each Wi-Fi band. Block devices on TP-Link and FRITZ!Box |
 | **Any brand, without a password** | Use the restart button and switches of its Home Assistant integration, if there is one |
 
@@ -449,12 +456,15 @@ Turn on **Full access** for the router on the **Controls** page, then choose **O
 | You can change | OpenWrt | Cudy | Netlink |
 |---|---|---|---|
 | Wi-Fi name | Yes | Yes | Yes |
-| Wi-Fi password | Yes | Yes | On its own page |
+| Wi-Fi password | Yes | Yes | Yes |
 | Wi-Fi channel | Yes | Yes | Yes |
 | Guest Wi-Fi | Yes | Yes | No |
-| Port forwards | Yes | Yes | Remove only |
-| Fixed addresses | Yes | Yes | On its own page |
-| DNS servers | Yes | Yes | On its own page |
+| Port forwards | Yes | Yes | Yes |
+| Fixed addresses | Yes | Yes | Yes, up to 10 |
+| DNS servers | Yes | Yes | Yes |
+| Dynamic DNS | On its own page | On its own page | Yes |
+| Block a device by its address, or a website | On its own page | On its own page | Yes |
+| Restart by itself every day | On its own page | On its own page | Yes |
 | Firewall | Rules on or off | Firewall, attack protection, ping | Level, attack protection |
 | UPnP | On its own page | Yes | Yes |
 | Remote access and DMZ | On its own page | On its own page | Turn off only |
@@ -463,6 +473,8 @@ Before each change the app shows the old and the new value and asks you. The las
 
 - **OpenWrt** puts the old setting back by itself after a minute if it can't be reached after a change.
 - **Cudy and Netlink** don't do that. The app reads the setting again after each change and tells you if it did not work. Change Wi-Fi settings while your computer is on a cable, if you can.
+- **Netlink blocking:** blocking by address stops the internet of that device, but it stays on your home network. Give the device a fixed address too, or it can get around the block with another one. Website blocking is for every device at home. Secure websites (https) may still open, so try it.
+- **Netlink white lists** are never used or turned on, because they block everything that is not on them.
 
 If an OpenWrt router gets its internet over Wi-Fi, the channel of that Wi-Fi is locked. Its port forwards need this router to be the one on the internet side. TP-Link, ASUS, FRITZ!Box and other brands don't have full access yet. Use their **Open router page** button.
 
@@ -660,7 +672,7 @@ Try it on your equipment and tell us how it works. You don't need to know progra
 |---|---|
 | Login does not work | Use the login from the router's own web page. It is often `admin` on Cudy and `root` on OpenWrt |
 | Router is not reachable | Check that its address opens in a browser at home |
-| Netlink asks for its code again | The router ended the login. Type the new code on the **Dashboard** |
+| Netlink asks for its code again | The router ended the login. Type the new code on the **Dashboard**, or turn on [automatic login](#netlink-the-code). Also look under **Full access**: some routers restart by themselves every day, and that ends the login |
 | Netlink does not accept the code | Choose **New code** and type it exactly, with capital and small letters. Also check the username and password |
 | TP-Link, ASUS or FRITZ!Box login does not work | Close the router's own page and app, then try again. If your model does not work, remove the router and add it as **Any brand, without a password** |
 | **Wired** shows 0 | The router may not tell which devices are on cable. OpenWrt and routers without a login don't. The socket lights still show a cable, if the router shares its sockets |

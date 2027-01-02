@@ -61,12 +61,15 @@ Turn on **Full access** for the router on the **Controls** page, then choose **O
 | You can change | OpenWrt | Cudy | Netlink |
 |---|---|---|---|
 | Wi-Fi name | Yes | Yes | Yes |
-| Wi-Fi password | Yes | Yes | On its own page |
+| Wi-Fi password | Yes | Yes | Yes |
 | Wi-Fi channel | Yes | Yes | Yes |
 | Guest Wi-Fi | Yes | Yes | No |
-| Port forwards | Yes | Yes | Remove only |
-| Fixed addresses | Yes | Yes | On its own page |
-| DNS servers | Yes | Yes | On its own page |
+| Port forwards | Yes | Yes | Yes |
+| Fixed addresses | Yes | Yes | Yes, up to 10 |
+| DNS servers | Yes | Yes | Yes |
+| Dynamic DNS | On its own page | On its own page | Yes |
+| Block a device by its address, or a website | On its own page | On its own page | Yes |
+| Restart by itself every day | On its own page | On its own page | Yes |
 | Firewall | Rules on or off | Firewall, attack protection, ping | Level, attack protection |
 | UPnP | On its own page | Yes | Yes |
 | Remote access and DMZ | On its own page | On its own page | Turn off only |
@@ -75,6 +78,8 @@ Before each change the app shows the old and the new value and asks you. The las
 
 - **OpenWrt** puts the old setting back by itself after a minute if it can't be reached after a change.
 - **Cudy and Netlink** don't do that. The app reads the setting again after each change and tells you if it did not work. Change Wi-Fi settings while your computer is on a cable, if you can.
+- **Netlink blocking:** blocking by address stops the internet of that device, but it stays on your home network. Give the device a fixed address too, or it can get around the block with another one. Website blocking is for every device at home. Secure websites (https) may still open, so try it.
+- **Netlink white lists** are never used or turned on, because they block everything that is not on them.
 
 ## Cable alerts
 
@@ -124,6 +129,8 @@ Both are under **Speed test**. The scanner looks only at your own home network a
 ## The Netlink code
 
 The router asks for a code at each login. Enter the username and password once. After that they are filled in, and you type only the code. The app stays logged in until the router ends the login, for example after a restart. You then get an alert. Set up phone alerts below to get it on your phone.
+
+**Automatic login (off at first):** tick **Save the password** and **Log in again by itself**. The app then fills in the saved password and the code whenever the router ends the login. It stops after 2 refused tries and sends you an alert, so the router does not get locked. Use it only for your own router.
 
 ## Routers as devices in Home Assistant
 
